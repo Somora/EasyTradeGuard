@@ -1,10 +1,10 @@
-# EasyTradeGuard 0.1.0 · pre-release
+# EasyTradeGuard 0.1.0 · public beta
 
 A local English checklist for World of Warcraft: Forever (Interface 16001). It helps you review player trades before clicking Trade. It cannot verify another player's intent, guarantee delivery, or detect fraud.
 
 ## Install
 
-Copy the folder as `Interface/AddOns/EasyTradeGuard` with EasyTradeGuard.toc and the three Lua files directly inside. Enable it at character selection and log in. No libraries or price data required.
+Extract the beta ZIP into `Interface/AddOns/` so the folder is `Interface/AddOns/EasyTradeGuard` with EasyTradeGuard.toc and the three Lua files directly inside. Enable it at character selection and log in. No libraries or price data required.
 
 ## Review a trade
 
@@ -34,7 +34,7 @@ Only observed events and accessible APIs are available. Last snapshots may be st
 
 Run `luac5.1 -p *.lua tests/*.lua` and `lua5.1 tests/run.lua` from this folder. These mock the client and exercise the manifest, events, buttons and slash commands.
 
-Before release, use two players and low-value items in Forever.
+For live testing, use two players and low-value items in Forever.
 
 1. Check panel placement, drag, close and reopen. Check both name/realm and both money fields as they change. Verify empty slots and split stacks.
 2. Lock a sale, change each item, quantity and gold separately. Check warnings before Trade. Mark a gift and then modify it.
@@ -43,3 +43,7 @@ Before release, use two players and low-value items in Forever.
 5. Search history, copy a report, then clear disposable test history. Verify normal Blizzard trading remains unaffected.
 
 Forever references used for API behavior include [TradeFrame](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/TradeFrame.lua), [TradeInfo events](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/TradeInfoDocumentation.lua) and [MoneyFrame](https://github.com/Gethe/wow-ui-source/tree/forever/Interface/AddOns/Blizzard_MoneyFrame).
+
+## Author and license
+
+Copyright © 2026 Geoffrey Vanlommel (Somora). EasyTradeGuard is free software distributed under the [GNU General Public License version 3 only](LICENSE) (GPL-3.0-only), without warranty. See the [beta release notes](CHANGELOG.md).

@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: EasyTradeGuard
-## Author: Geoffrey Vanlommel
+## Author: Geoffrey Vanlommel (Somora)
+## X-License: GPL-3.0-only
 ## Version: 0.1.0
-## Notes: Pre-release local trade review and crafting records
+## Notes: Beta local trade review and crafting records
 ## SavedVariablesPerCharacter: EasyTradeGuardDB
 Model.lua
 Panel.lua

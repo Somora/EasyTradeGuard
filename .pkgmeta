@@ -1,0 +1,11 @@
+package-as: EasyTradeGuard
+manual-changelog: CHANGELOG.md
+
+ignore:
+  - tests
+  - .git
+  - .github
+  - .pkgmeta
+  - AGENTS.md
+  - CHANGELOG.md
+  - README.md
