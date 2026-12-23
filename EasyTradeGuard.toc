@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: EasyTradeGuard
+## Author: Geoffrey Vanlommel
+## Version: 0.1.0
+## Notes: Pre-release local trade review and crafting records
+## SavedVariablesPerCharacter: EasyTradeGuardDB
+Model.lua
+Panel.lua
+Main.lua
