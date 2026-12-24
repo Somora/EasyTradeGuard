@@ -88,6 +88,38 @@ function G.plan(mode, give, take, paid, received)
     return {mode = mode, give = a, take = b}
 end
 
+-- Accept copied item links or base IDs in the guided UI. The parser still
+-- validates the normalized IDs/counts and copper precision via G.plan.
+local function formList(text)
+    assert(type(text) == "string" and #text <= 2048)
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    text = text:gsub("|Hitem:(%d+)[^|]*|h[^|]*|h", "%1")
+    text = text:gsub("%s+", "")
+    if text == "" or text == "-" then return "-" end
+    local items = {}
+    local order = {}
+    for part in (text..","):gmatch("(.-),") do
+        local id, count = part:match("^(%d+)x(%d+)$")
+        if not id then id, count = part:match("^(%d+)$"), "1" end
+        id, count = tonumber(id), tonumber(count)
+        assert(integer(id, 1) and integer(count, 1))
+        if not items[id] then order[#order+1] = id end
+        items[id] = (items[id] or 0) + count
+        assert(integer(items[id], 1))
+    end
+    local list = {}
+    for _, id in ipairs(order) do list[#list+1] = id.."x"..items[id] end
+    return table.concat(list, ",")
+end
+
+function G.formPlan(mode, give, take, paid, received)
+    local function gold(v)
+        v = (v or ""):match("^%s*(.-)%s*$")
+        return v == "" and "0" or v
+    end
+    return G.plan(mode, formList(give), formList(take), gold(paid), gold(received))
+end
+
 function G.review(t)
     local o, p = t.offer, t.plan
     if not o or t.restricted then return "UNKNOWN - check both sides manually" end

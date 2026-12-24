@@ -13,14 +13,16 @@ local function refresh()
         active.offer = nil
     end
     G.draw(active)
+    G.refreshLedger()
 end
 
 local function close(cancelled)
     local row = G.finish(db, active, cancelled)
     active = nil
     G.visible(false)
+    G.refreshLedger()
     say("#"..row.id.." "..row.status.." - "..row.warning..
-        ". /etg report "..row.id.." to review")
+        ". Open ETG > History to review this record.")
 end
 
 local function event(_, name, arg)
@@ -29,6 +31,7 @@ local function event(_, name, arg)
             EasyTradeGuardDB = EasyTradeGuardDB or {serial=0, history={}, due={}}
             db = EasyTradeGuardDB
             events:UnregisterEvent(name)
+            G.ready()
         end
     elseif not db then return
     elseif name == "TRADE_SHOW" then
@@ -36,6 +39,7 @@ local function event(_, name, arg)
         active = {}
         refresh()
         G.visible(true)
+        G.refreshLedger()
     elseif active then
         if name == "TRADE_CLOSED" or name == "PLAYER_LOGOUT" then close(false)
         elseif name == "TRADE_REQUEST_CANCEL" then close(true)
@@ -53,7 +57,7 @@ for name in ("ADDON_LOADED PLAYER_LOGOUT TRADE_SHOW TRADE_CLOSED TRADE_REQUEST_C
 end
 events:SetScript("OnEvent", event)
 
-local function report(r)
+function G.report(r)
     local p, o = r.plan, r.offer
     local text = "#"..r.id.." "..r.time.." "..r.who.." "..r.status.." "..
         (p and p.mode or "standard").." / "..r.warning
@@ -64,16 +68,36 @@ local function report(r)
     return text
 end
 
+function G.data()
+    return db, active
+end
+
+function G.setTerms(mode, give, take, paid, received)
+    local ok = pcall(function()
+        assert(active)
+        local plan = G.formPlan(mode, give, take, paid, received)
+        refresh()
+        active.plan = plan
+        G.draw(active)
+        G.visible(true)
+    end)
+    return ok
+end
+
 local function run(input)
+    assert(db)
     local cmd, rest = input:match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" then
+        G.openLedger()
         say("Use /etg sale GIVE GET [payGold receiveGold] or /etg craft MATERIALS PRODUCT [payGold]")
         say("Items: 123x2,456x1 or - for none. /etg lock, gift, reset, show, due, deliver ID")
         say("/etg history [search], report ID, confirm ID, cancel ID, clear YES")
+    elseif cmd == "panel" then
+        G.openLedger()
     elseif cmd == "history" then
         local found = false
         for _, r in ipairs(db.history) do
-            local line = report(r)
+            local line = G.report(r)
             if line:lower():find(rest:lower(), 1, true) then say(line) found = true end
         end
         if not found then say("No matching records.") end
@@ -86,16 +110,18 @@ local function run(input)
         assert(not active and rest == "YES")
         db.history = {}
         say("History cleared. Outstanding agreements kept.")
+        G.refreshLedger()
     elseif cmd == "report" or cmd == "confirm" or cmd == "cancel" then
         for _, r in ipairs(db.history) do
             if r.id == tonumber(rest) then
                 if cmd == "report" then
                     say("Copy selection with Ctrl+C. Escape closes.")
-                    G.export(report(r))
+                    G.export(G.report(r))
                 else
                     assert(not active)
                     G.resolve(db, r, cmd == "cancel")
-                    say(report(r))
+                    say(G.report(r))
+                    G.refreshLedger()
                 end
                 return
             end
@@ -128,7 +154,9 @@ local function run(input)
 end
 
 function G.command(input)
-    if not pcall(run, input) then say("Cannot apply. Check terms, partner and trade status. /etg for help.") end
+    local ok = pcall(run, input)
+    if not ok then say("Cannot apply. Check terms, partner and trade status. /etg for help.") end
+    return ok
 end
 SLASH_EASYTRADEGUARD1 = "/etg"
 SlashCmdList.EASYTRADEGUARD = G.command

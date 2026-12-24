@@ -1,17 +1,24 @@
 -- Minimal WoW event and widget harness. Load the real manifest and slash handler.
-local buttons, listener, copy = {}
+local buttons, listener, copy, edits = {}, nil, nil, {}
 local widget = {}
 function widget:SetScript(key, fn) self[key] = fn end
 function widget:SetText(text)
     self.text = text
     if self.kind == "Button" then buttons[text] = self end
+    if self.kind == "EditBox" and rawget(self,"OnTextChanged") then self:OnTextChanged() end
 end
+function widget:GetText() return rawget(self,"text") or "" end
+function widget:Show() self.shown=true end
+function widget:Hide() self.shown=false end
+function widget:IsShown() return self.shown end
+function widget:Enable() self.enabled=true end
+function widget:Disable() self.enabled=false end
 function widget:CreateFontString() return CreateFrame("label") end
 function CreateFrame(kind)
-    local f = setmetatable({kind=kind}, {__index=function(_, k)
+    local f = setmetatable({kind=kind,shown=true,enabled=true}, {__index=function(_, k)
         return widget[k] or function() end
     end})
-    if kind == "EditBox" then copy = f end
+    if kind == "EditBox" then copy = f; edits[#edits+1]=f end
     if kind == "Frame" then listener = f end
     return f
 end
@@ -151,4 +158,62 @@ for i=1,101 do G.finish(db, {}, false) end
 assert(#db.history == 100)
 cmd("clear YES")
 assert(#db.history == 0 and db.due[ref].count == 3)
+-- UI-driven form, search, manual confirm, partial delivery, and cancellation.
+who, sent, got, pay, receive = "Maker", {{10,2}}, {}, 0, 0
+start()
+buttons["Craft agreement"]:OnClick()
+local offset=#edits-6
+local give,take,paid,received,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5]
+give:SetText("|cffffffff|Hitem:10::::::::|h[Material with spaces]|h|rx2")
+take:SetText("20x3")
+paid:SetText("not gold")
+buttons["Apply terms"]:OnClick()
+assert(not select(2,G.data()).plan)
+paid:SetText("0")
+buttons["Apply terms"]:OnClick()
+assert(select(2,G.data()).plan.mode=="craft")
+finish()
+local craftID=last().id
+buttons["ETG"]:OnClick()
+buttons["History"]:OnClick()
+search:SetText("#"..craftID.." ")
+local row
+for text,b in pairs(buttons) do if b:IsShown() and text:find("#"..craftID.."  Maker",1,true) then row=b end end
+assert(row); row:OnClick()
+assert(buttons["Confirm record"].enabled)
+buttons["Confirm record"]:OnClick()
+assert(last().status=="uncertain" and not db.due[craftID])
+buttons["I verified - apply"]:OnClick()
+assert(last().status=="user-confirmed" and db.due[craftID].count==3)
+buttons["Copy report"]:OnClick()
+assert(copy.text:find("user%-confirmed"))
+buttons["Outstanding"]:OnClick()
+search:SetText("#"..craftID.." ")
+for text,b in pairs(buttons) do if b:IsShown() and text:find("#"..craftID.."  Maker",1,true) then row=b end end
+row:OnClick()
+assert(not buttons["Plan (partial) delivery"].enabled)
+sent,got={},{{20,1}}
+start()
+assert(buttons["Plan (partial) delivery"].enabled)
+buttons["Plan (partial) delivery"]:OnClick()
+assert(select(2,G.data()).plan.mode=="delivery")
+finish()
+local deliveryID=last().id
+G.openLedger(); buttons["History"]:OnClick(); search:SetText("#"..deliveryID.." ")
+for text,b in pairs(buttons) do if b:IsShown() and text:find("#"..deliveryID.."  Maker",1,true) then row=b end end
+row:OnClick(); buttons["Confirm record"]:OnClick(); buttons["I verified - apply"]:OnClick()
+assert(db.due[craftID].count==2)
+start(); buttons["Sale terms"]:OnClick()
+give:SetText("10x1, 10x2"); take:SetText("20"); paid:SetText("0"); received:SetText("1.23456")
+buttons["Apply terms"]:OnClick(); assert(not select(2,G.data()).plan)
+received:SetText("1.25"); buttons["Apply terms"]:OnClick()
+assert(select(2,G.data()).plan.give.items[10]==3)
+finish()
+local cancelledID=last().id
+G.openLedger(); buttons["History"]:OnClick(); search:SetText("#"..cancelledID.." ")
+for text,b in pairs(buttons) do if b:IsShown() and text:find("#"..cancelledID.."  Maker",1,true) then row=b end end
+row:OnClick(); buttons["Cancel record"]:OnClick()
+assert(last().status=="uncertain")
+buttons["I verified - apply"]:OnClick(); assert(last().status=="cancelled")
+print("PASS: guided terms, ledger search, explicit resolution, local copy and partial delivery")
 print("PASS: manifest, panel, commands, events, ledger and restricted reads")

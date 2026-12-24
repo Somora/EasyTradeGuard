@@ -1,73 +1,247 @@
 local _, G = ...
-local frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-frame:SetSize(330, 242)
-frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -145)
-frame:SetFrameStrata("DIALOG")
-frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", edgeSize=14})
-frame:SetMovable(true)
-frame:SetClampedToScreen(true)
-frame:EnableMouse(true)
-frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart", frame.StartMoving)
-frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-frame:Hide()
-
-local function label(y, font)
-    local f = frame:CreateFontString(nil, "OVERLAY", font)
-    f:SetPoint("TOPLEFT", 12, -y)
-    f:SetWidth(306)
-    f:SetJustifyH("LEFT")
+-- All controls are addon-owned. No secure/protected trade button is touched.
+local teal, muted, orange = {.25,.85,.77}, {.72,.76,.80}, {1,.62,.32}
+local function color(f, c) f:SetTextColor(unpack(c)) end
+local function panel(w,h,point,x,y)
+    local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    f:SetSize(w,h)
+    f:SetPoint(point, UIParent, point, x,y)
+    f:SetFrameStrata("DIALOG")
+    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",
+        edgeFile="Interface\\Buttons\\WHITE8X8", edgeSize=1})
+    f:SetBackdropColor(.075,.085,.10,.97)
+    f:SetBackdropBorderColor(.19,.35,.36,1)
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:Hide()
     return f
 end
-local title = label(12, "GameFontNormal")
-local warning = label(34, "GameFontNormal")
-warning:SetTextColor(1, .48, .25)
-local details = label(70, "GameFontHighlightSmall")
-details:SetHeight(130)
-details:SetJustifyV("TOP")
-
-local function button(x, text, action)
-    local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    b:SetSize(98, 24)
-    b:SetPoint("BOTTOMLEFT", x, 12)
-    b:SetText(text)
-    b:SetScript("OnClick", function() G.command(action) end)
+local function label(f,x,y,w,font)
+    local l=f:CreateFontString(nil,"OVERLAY",font or "GameFontHighlightSmall")
+    l:SetPoint("TOPLEFT",x,-y)
+    l:SetWidth(w)
+    l:SetJustifyH("LEFT")
+    l:SetJustifyV("TOP")
+    return l
 end
-button(12, "Lock sale", "lock")
-button(116, "Mark gift", "gift")
-button(220, "Close", "hide")
+local function button(f,x,y,w,text,action)
+    local b=CreateFrame("Button",nil,f,"UIPanelButtonTemplate")
+    b:SetSize(w,23)
+    b:SetPoint("TOPLEFT",x,-y)
+    b:SetText(text)
+    b:SetScript("OnClick",action)
+    return b
+end
+local function field(f,x,y,w)
+    local e=CreateFrame("EditBox",nil,f,"InputBoxTemplate")
+    e:SetSize(w,24)
+    e:SetPoint("TOPLEFT",x,-y)
+    e:SetAutoFocus(false)
+    e:SetMaxLetters(2048)
+    e:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+    return e
+end
+local function hide(f) f:Hide() end
+local function enabled(b,value) if value then b:Enable() else b:Disable() end end
+
+local frame = panel(390,306,"TOPRIGHT",-20,-145)
+local title = label(frame,14,12,326,"GameFontNormalLarge"); color(title,teal)
+local warning = label(frame,14,42,362,"GameFontNormal")
+local details = label(frame,14,83,362); details:SetHeight(130)
+local feedback = label(frame,14,207,362); color(feedback,orange)
+local form, ledger
+local function perform(command)
+    local ok=G.command(command)
+    feedback:SetText(ok and "" or "Cannot apply: review the current offer and partner.")
+    return ok
+end
+button(frame,354,8,26,"X",function() G.visible(false) end)
+button(frame,12,234,116,"Lock sale",function() perform("lock") end)
+button(frame,137,234,116,"Mark gift",function() perform("gift") end)
+button(frame,262,234,116,"Sale terms",function() G.openTerms("sale") end)
+button(frame,12,263,116,"Craft agreement",function() G.openTerms("craft") end)
+button(frame,137,263,116,"History / due",function() G.openLedger() end)
+button(frame,262,263,116,"Reset plan",function() perform("reset") end)
 
 function G.draw(t)
-    local o, p = t.offer, t.plan
-    title:SetText("EasyTradeGuard  /  "..(t.who or "?"))
-    local message = G.review(t)
+    local o,p=t.offer,t.plan
+    title:SetText("EasyTradeGuard / "..(t.who or "Unknown partner"))
+    local message=G.review(t)
+    color(warning, (message:find("UNKNOWN",1,true) or message:find("CHANGED",1,true)
+        or message:find("UNMATCHED",1,true) or message:find("ONE-WAY",1,true)) and orange or teal)
     warning:SetText(message)
-    local body = o and ("Give: "..G.describe(o.give).."\nGet: "..G.describe(o.take))
-        or "Incomplete data or enchant slot in use"
+    local body=o and ("GIVE: "..G.describe(o.give).."\nGET:  "..G.describe(o.take))
+        or "Incomplete data: check Blizzard's trade window manually."
     if p then
-        body = body.."\n"..p.mode
-        if p.give then body = body.."  "..G.describe(p.give).." -> "..G.describe(p.take) end
-        if p.product then body = body.."  due "..p.product.."x"..p.count end
+        body=body.."\nPLAN: "..p.mode
+        if p.give then body=body.." / "..G.describe(p.give).." -> "..G.describe(p.take) end
+        if p.product then body=body.."\nProduct due: "..p.product.."x"..p.count end
     end
-    details:SetText(body.."\n/etg for terms and history")
+    details:SetText(body.."\nCheck item variants, quality and money yourself.")
 end
-
 function G.visible(show)
-    if show then frame:Show() else frame:Hide() end
+    if show then frame:Show() else frame:Hide(); if form then form:Hide() end end
 end
 
-local copy = CreateFrame("EditBox", nil, UIParent, "InputBoxTemplate")
-copy:SetSize(420, 32)
-copy:SetPoint("CENTER", UIParent, "CENTER", 0, 170)
-copy:SetFrameStrata("DIALOG")
-copy:SetAutoFocus(false)
-copy:SetScript("OnEscapePressed", function(self) self:ClearFocus() self:Hide() end)
-copy:Hide()
+form=panel(370,325,"CENTER",0,20)
+local formTitle=label(form,14,12,320,"GameFontNormalLarge"); color(formTitle,teal)
+local tip=label(form,14,42,342); tip:SetText("Use IDs or pasted item links. Add x quantity (e.g. 123x4); separate items with commas.")
+local giveName=label(form,14,95,342)
+local give=field(form,20,114,332)
+local takeName=label(form,14,147,342)
+local take=field(form,20,166,332)
+local paidName=label(form,14,198,150); paidName:SetText("Gold you pay")
+local paid=field(form,20,217,154)
+local receiveName=label(form,194,198,155); receiveName:SetText("Gold you receive")
+local received=field(form,200,217,152)
+local errorLabel=label(form,14,249,342); color(errorLabel,orange)
+local mode
+button(form,334,8,26,"X",function() hide(form) end)
+button(form,14,287,162,"Apply terms",function()
+    local ok=G.setTerms(mode,give:GetText(),take:GetText(),paid:GetText(),
+        mode=="craft" and "0" or received:GetText())
+    if ok then hide(form) else errorLabel:SetText("Invalid terms. Check item IDs, counts, gold and trade status.") end
+end)
+button(form,194,287,162,"Cancel terms",function() hide(form) end)
+function G.openTerms(kind)
+    local _, active=G.data()
+    if not active then return end
+    mode=kind
+    formTitle:SetText(kind=="craft" and "Crafting agreement" or "Sale / purchase terms")
+    giveName:SetText(kind=="craft" and "Materials you hand over" or "Items you give")
+    takeName:SetText(kind=="craft" and "One product owed later" or "Items you expect")
+    give:SetText(""); take:SetText(""); paid:SetText("0"); received:SetText("0")
+    if kind=="craft" then received:Hide(); receiveName:Hide() else received:Show(); receiveName:Show() end
+    errorLabel:SetText("")
+    form:Show()
+end
 
+ledger=panel(570,450,"CENTER",0,0)
+local ledgerTitle=label(ledger,14,12,500,"GameFontNormalLarge"); color(ledgerTitle,teal)
+ledgerTitle:SetText("EasyTradeGuard / Local ledger")
+button(ledger,534,8,26,"X",function() hide(ledger) end)
+local tab, page, chosen, armed = "history",1,nil,nil
+local search=field(ledger,20,74,330)
+local searchLabel=label(ledger,14,57,540); searchLabel:SetText("Search by partner, status, item ID or record number")
+local rows={}
+local count=label(ledger,14,106,540); color(count,muted)
+local selection=label(ledger,14,282,540); selection:SetHeight(94)
+local instruction=label(ledger,14,374,540); color(instruction,orange); instruction:SetHeight(38)
+local copyButton, confirmButton, cancelButton, deliveryButton, verifyButton
+local function resetSelection() chosen=nil; armed=nil end
+local function switch(which) tab=which; page=1; resetSelection(); search:SetText(""); G.refreshLedger() end
+button(ledger,14,30,120,"History",function() switch("history") end)
+button(ledger,142,30,120,"Outstanding",function() switch("due") end)
+local reopen=button(ledger,270,30,120,"Show trade",function() if perform("show") then hide(ledger) end end)
+button(ledger,365,74,86,"Previous",function() if page>1 then page=page-1; resetSelection(); G.refreshLedger() end end)
+button(ledger,461,74,95,"Next",function() page=page+1; resetSelection(); G.refreshLedger() end)
+for i=1,6 do
+    local b=button(ledger,14,126+(i-1)*25,542,"",function() end)
+    b:SetScript("OnClick",function() chosen=b.recordID; armed=nil; G.refreshLedger() end)
+    rows[i]=b
+end
+local function findRecord(db,id)
+    if tab=="due" then return db.due[id] end
+    for _,r in ipairs(db.history) do if r.id==id then return r end end
+end
+local function arm(action)
+    armed=action
+    G.refreshLedger()
+end
+copyButton=button(ledger,14,417,98,"Copy report",function()
+    local db=G.data(); local r=chosen and db and findRecord(db,chosen)
+    if r then
+        G.export(tab=="due" and ("#"..chosen.." "..r.who.." owes "..r.product.."x"..r.count.." for "..G.describe(r.give))
+            or G.report(r))
+    end
+end)
+confirmButton=button(ledger,118,417,104,"Confirm record",function() arm("confirm") end)
+cancelButton=button(ledger,228,417,104,"Cancel record",function() arm("cancel") end)
+deliveryButton=button(ledger,118,417,214,"Plan (partial) delivery",function()
+    if chosen and perform("deliver "..chosen) then hide(ledger) end
+end)
+verifyButton=button(ledger,340,417,216,"I verified - apply",function()
+    local db,active=G.data()
+    local r=chosen and db and findRecord(db,chosen)
+    local action=armed
+    armed=nil
+    if r and not active and tab=="history" and r.status=="uncertain" and action
+        and (action=="cancel" or r.match) then
+        G.command(action.." "..chosen)
+    end
+    G.refreshLedger()
+end)
+search:SetScript("OnTextChanged",function() page=1; resetSelection(); G.refreshLedger() end)
+
+function G.refreshLedger()
+    if not ledger:IsShown() then return end
+    local db,active=G.data()
+    if not db then return end
+    enabled(reopen,active~=nil)
+    local entries={}
+    local query=(search:GetText() or ""):lower()
+    if tab=="history" then
+        for _,r in ipairs(db.history) do
+            if G.report(r):lower():find(query,1,true) then
+                entries[#entries+1]={id=r.id,text="#"..r.id.."  "..r.who.."  |  "..r.status.."  |  "..r.time}
+            end
+        end
+    else
+        for id,d in pairs(db.due) do
+            local line="#"..id.."  "..d.who.." owes "..d.product.."x"..d.count
+            if (line.." "..G.describe(d.give)):lower():find(query,1,true) then entries[#entries+1]={id=id,text=line} end
+        end
+        table.sort(entries,function(a,b) return a.id>b.id end)
+    end
+    local pages=math.max(1,math.ceil(#entries/6))
+    page=math.min(page,pages)
+    count:SetText(tab.." / "..#entries.." results   |   Page "..page.." of "..pages)
+    for i,b in ipairs(rows) do
+        local r=entries[(page-1)*6+i]
+        b.recordID=r and r.id or nil
+        if r then b:SetText((chosen==r.id and "> " or "")..r.text); b:Show() else b:Hide() end
+    end
+    local r=chosen and findRecord(db,chosen)
+    enabled(copyButton,r~=nil)
+    local canResolve=r and not active and tab=="history" and r.status=="uncertain"
+    local canDeliver=r and tab=="due" and active and active.offer and active.who==r.who
+    if tab=="due" then confirmButton:Hide(); cancelButton:Hide(); deliveryButton:Show()
+    else deliveryButton:Hide(); confirmButton:Show(); cancelButton:Show() end
+    enabled(deliveryButton,canDeliver); enabled(confirmButton,canResolve and r.match); enabled(cancelButton,canResolve)
+    if not canResolve then armed=nil end
+    enabled(verifyButton,armed and canResolve)
+    if not r then selection:SetText("Select a record for details.")
+    elseif tab=="due" then selection:SetText("#"..chosen.."  "..r.who.."\nOutstanding: "..r.product.."x"..r.count.."\nMaterials / fee: "..G.describe(r.give))
+    else selection:SetText(G.report(r)) end
+    if armed=="confirm" then instruction:SetText("Check inventory and money first. Apply only if this record actually completed.")
+    elseif armed=="cancel" then instruction:SetText("Verify that this trade did NOT complete before marking it cancelled.")
+    elseif tab=="due" then instruction:SetText("During a trade with the same partner, plan its full or partial return. Confirm the new trade record after receipt.")
+    else instruction:SetText("Acceptance or closure alone is not proof of completion. Uncertain records remain unresolved until you verify.") end
+end
+function G.openLedger()
+    resetSelection()
+    ledger:Show()
+    G.refreshLedger()
+end
+-- Small launcher on the addon-owned UI, available outside trades.
+local launcher=CreateFrame("Button",nil,UIParent,"UIPanelButtonTemplate")
+launcher:SetSize(64,22); launcher:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-20,-122)
+launcher:SetText("ETG"); launcher:SetScript("OnClick",function()
+    if ledger:IsShown() then hide(ledger) else G.openLedger() end
+end)
+launcher:Hide()
+function G.ready() launcher:Show() end
+
+local copy=field(UIParent,0,0,530)
+copy:ClearAllPoints()
+copy:SetPoint("CENTER",UIParent,"CENTER",0,230)
+copy:SetFrameStrata("DIALOG")
+copy:SetScript("OnEscapePressed",function(self) self:ClearFocus(); self:Hide() end)
+copy:Hide()
 function G.export(text)
-    copy:Show()
-    copy:SetText(text)
-    copy:SetFocus()
-    copy:HighlightText()
+    copy:Show(); copy:SetText(text); copy:SetFocus(); copy:HighlightText()
 end
