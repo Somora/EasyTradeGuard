@@ -1,6 +1,6 @@
 # Unreleased - guided trade and crafting UI
 
-- Added an ETG launcher, a dark trade review panel and guided sale/crafting forms for item IDs, pasted item links, quantities and gold.
+- Added a movable native minimap launcher with per-character position, a dark trade review panel and guided sale/crafting forms for item IDs, pasted item links, quantities and gold.
 - Added searchable, paginated local history, record details, copy report, explicit two-step confirm/cancel, and an outstanding agreements tab with partial return planning.
 - Kept the original manual trade and inventory verification rules, slash commands, per-character ledger and Forever-only client target.
 - Added GUI integration regression coverage; live two-player validation still required.

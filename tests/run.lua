@@ -1,5 +1,5 @@
 -- Minimal WoW event and widget harness. Load the real manifest and slash handler.
-local buttons, listener, copy, edits = {}, nil, nil, {}
+local buttons, listener, copy, edits, named = {}, nil, nil, {}, {}
 local widget = {}
 function widget:SetScript(key, fn) self[key] = fn end
 function widget:SetText(text)
@@ -14,14 +14,23 @@ function widget:IsShown() return self.shown end
 function widget:Enable() self.enabled=true end
 function widget:Disable() self.enabled=false end
 function widget:CreateFontString() return CreateFrame("label") end
-function CreateFrame(kind)
+function widget:CreateTexture() return CreateFrame("texture") end
+function widget:SetPoint(...) self.point={...} end
+function CreateFrame(kind,name)
     local f = setmetatable({kind=kind,shown=true,enabled=true}, {__index=function(_, k)
         return widget[k] or function() end
     end})
+    if name then named[name]=f end
     if kind == "EditBox" then copy = f; edits[#edits+1]=f end
     if kind == "Frame" then listener = f end
     return f
 end
+local cursorX,cursorY,shape=0,0,"ROUND"
+Minimap={GetWidth=function() return 140 end,GetHeight=function() return 140 end, GetFrameLevel=function() return 3 end,
+    GetCenter=function() return 500,500 end,GetEffectiveScale=function() return 1 end,
+    IsForbidden=function() return false end}
+function GetCursorPosition() return cursorX,cursorY end
+function GetMinimapShape() return shape end
 date = os.date
 SlashCmdList = {}
 local who, sent, got, pay, receive = "Maker", {}, {}, 0, 0
@@ -52,6 +61,29 @@ local function loadAddon()
 end
 local G, cmd = loadAddon()
 local db = EasyTradeGuardDB
+local icon=named.EasyTradeGuardMinimapButton
+assert(icon and icon:IsShown() and not buttons.ETG)
+assert(icon.point[2]==Minimap and icon.point[4]<0 and icon.point[5]<0)
+icon:OnMouseDown()
+icon:OnDragStart()
+cursorX,cursorY=500,600
+icon:OnUpdate()
+icon:OnDragStop()
+assert(math.abs(db.minimapAngle-90)<0.001 and math.abs(icon.point[4])<0.001 and icon.point[5]>0)
+-- A diagonal position on a square minimap is anchored near its corner.
+shape="SQUARE"
+icon:OnMouseDown(); icon:OnDragStart()
+cursorX,cursorY=600,600
+icon:OnUpdate(); icon:OnDragStop()
+assert(math.abs(db.minimapAngle-45)<0.001 and math.abs(icon.point[4]-72)<0.001 and math.abs(icon.point[5]-72)<0.001)
+fire("PLAYER_LOGIN")
+assert(math.abs(icon.point[4]-72)<0.001)
+shape="ROUND"
+fire("PLAYER_LOGIN")
+assert(math.abs(icon.point[4]-72/math.sqrt(2))<0.001)
+icon:OnMouseDown(); icon:OnClick()
+icon:OnMouseDown(); icon:OnClick()
+print("PASS: named minimap icon, circular/square drag, position saved")
 local function last() return db.history[1] end
 local function start() fire("TRADE_SHOW") end
 local function finish() fire("TRADE_CLOSED") end
@@ -73,6 +105,7 @@ assert(last().status == "uncertain" and not next(db.due) and db.serial == 2)
 cmd("confirm 2")
 assert(db.due[2].count == 3)
 G, cmd = loadAddon()
+assert(math.abs(db.minimapAngle-45)<0.001 and math.abs(named.EasyTradeGuardMinimapButton.point[4]-72/math.sqrt(2))<0.001)
 sent, got, pay = {}, {{20,1}}, 0
 start()
 cmd("deliver 2")
@@ -174,7 +207,7 @@ buttons["Apply terms"]:OnClick()
 assert(select(2,G.data()).plan.mode=="craft")
 finish()
 local craftID=last().id
-buttons["ETG"]:OnClick()
+local newIcon=named.EasyTradeGuardMinimapButton; newIcon:OnMouseDown(); newIcon:OnClick()
 buttons["History"]:OnClick()
 search:SetText("#"..craftID.." ")
 local row

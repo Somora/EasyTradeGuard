@@ -227,14 +227,105 @@ function G.openLedger()
     ledger:Show()
     G.refreshLedger()
 end
--- Small launcher on the addon-owned UI, available outside trades.
-local launcher=CreateFrame("Button",nil,UIParent,"UIPanelButtonTemplate")
-launcher:SetSize(64,22); launcher:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-20,-122)
-launcher:SetText("ETG"); launcher:SetScript("OnClick",function()
-    if ledger:IsShown() then hide(ledger) else G.openLedger() end
-end)
-launcher:Hide()
-function G.ready() launcher:Show() end
+-- Named addon-owned minimap button, with no external library dependency.
+-- Only this button is moved; the minimap and Blizzard's controls are untouched.
+local launcher
+local defaultAngle=225
+local function number(v)
+    return (not issecretvalue or not issecretvalue(v))
+        and (not canaccessvalue or canaccessvalue(v))
+        and type(v)=="number" and v==v and math.abs(v)<1000000
+end
+local function currentAngle(db)
+    return number(db.minimapAngle) and db.minimapAngle%360 or defaultAngle
+end
+local function position(angle)
+    if not launcher or not Minimap or (Minimap.IsForbidden and Minimap:IsForbidden()) then return end
+    local w,h=Minimap:GetWidth(),Minimap:GetHeight()
+    if not number(w) or not number(h) or w<=0 or h<=0 then return end
+    local x,y=math.cos(math.rad(angle)),math.sin(math.rad(angle))
+    local rx,ry=w/2+2,h/2+2
+    local shape
+    if type(GetMinimapShape)=="function" then
+        local ok,value=pcall(GetMinimapShape)
+        if ok and (not issecretvalue or not issecretvalue(value)) and (not canaccessvalue or canaccessvalue(value)) and type(value)=="string" then shape=value end
+    end
+    if shape=="SQUARE" then
+        local radius=math.min(rx/math.max(math.abs(x),.000001),ry/math.max(math.abs(y),.000001))
+        x,y=x*radius,y*radius
+    else
+        x,y=x*rx,y*ry
+    end
+    launcher:ClearAllPoints()
+    launcher:SetPoint("CENTER",Minimap,"CENTER",x,y)
+end
+local function dragPosition()
+    local db=G.data()
+    if not db or not Minimap or (Minimap.IsForbidden and Minimap:IsForbidden()) then return end
+    local mx,my=Minimap:GetCenter()
+    local px,py=GetCursorPosition()
+    local scale=Minimap:GetEffectiveScale()
+    if not number(mx) or not number(my) or not number(px) or not number(py)
+        or not number(scale) or scale<=0 then return end
+    local dx,dy=px/scale-mx,py/scale-my
+    if dx==0 and dy==0 then return end
+    db.minimapAngle=math.deg(math.atan2(dy,dx))%360
+    position(db.minimapAngle)
+end
+function G.ready()
+    local db=G.data()
+    if not db or not Minimap or (Minimap.IsForbidden and Minimap:IsForbidden()) then return end
+    if not launcher then
+        launcher=CreateFrame("Button","EasyTradeGuardMinimapButton",Minimap)
+        launcher:SetSize(32,32)
+        local level=Minimap:GetFrameLevel()
+        if number(level) then launcher:SetFrameLevel(level+5) end
+        launcher:RegisterForClicks("LeftButtonUp")
+        launcher:RegisterForDrag("LeftButton")
+        local background=launcher:CreateTexture(nil,"BACKGROUND")
+        background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        background:SetAllPoints()
+        local icon=launcher:CreateTexture(nil,"ARTWORK")
+        icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+        icon:SetSize(20,20)
+        icon:SetPoint("CENTER",0,1)
+        icon:SetTexCoord(.07,.93,.07,.93)
+        local border=launcher:CreateTexture(nil,"OVERLAY")
+        border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        border:SetSize(54,54)
+        border:SetPoint("TOPLEFT",-1,1)
+        launcher:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight","ADD")
+        launcher:SetScript("OnMouseDown",function(self) self.dragged=false end)
+        launcher:SetScript("OnDragStart",function(self)
+            self.dragged=true
+            if GameTooltip then GameTooltip:Hide() end
+            self:SetScript("OnUpdate",dragPosition)
+        end)
+        launcher:SetScript("OnDragStop",function(self)
+            dragPosition()
+            self:SetScript("OnUpdate",nil)
+        end)
+        launcher:SetScript("OnClick",function(self)
+            if self.dragged then self.dragged=false; return end
+            if ledger:IsShown() then hide(ledger) else G.openLedger() end
+        end)
+        launcher:SetScript("OnEnter",function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self,"ANCHOR_LEFT")
+            GameTooltip:AddLine("EasyTradeGuard",1,.82,0)
+            GameTooltip:AddLine("Left-click: trade history and agreements",1,1,1)
+            GameTooltip:AddLine("Left-drag: move minimap icon",.7,.8,.8)
+            GameTooltip:Show()
+        end)
+        launcher:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        launcher:SetScript("OnShow",function()
+            local current=G.data()
+            if current then position(currentAngle(current)) end
+        end)
+    end
+    position(currentAngle(db))
+    launcher:Show()
+end
 
 local copy=field(UIParent,0,0,530)
 copy:ClearAllPoints()

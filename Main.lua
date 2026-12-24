@@ -34,6 +34,7 @@ local function event(_, name, arg)
             G.ready()
         end
     elseif not db then return
+    elseif name == "PLAYER_LOGIN" then G.ready()
     elseif name == "TRADE_SHOW" then
         if active then close(false) end
         active = {}
@@ -50,7 +51,7 @@ local function event(_, name, arg)
     end
 end
 
-for name in ("ADDON_LOADED PLAYER_LOGOUT TRADE_SHOW TRADE_CLOSED TRADE_REQUEST_CANCEL "..
+for name in ("ADDON_LOADED PLAYER_LOGIN PLAYER_LOGOUT TRADE_SHOW TRADE_CLOSED TRADE_REQUEST_CANCEL "..
     "TRADE_ACCEPT_UPDATE TRADE_UPDATE TRADE_PLAYER_ITEM_CHANGED TRADE_TARGET_ITEM_CHANGED "..
     "PLAYER_TRADE_MONEY TRADE_MONEY_CHANGED TRADE_CURRENCY_CHANGED"):gmatch("%S+") do
     events:RegisterEvent(name)

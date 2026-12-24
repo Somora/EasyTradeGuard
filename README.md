@@ -8,7 +8,7 @@ Extract the beta ZIP into `Interface/AddOns/` so the folder is `Interface/AddOns
 
 ## Review a trade
 
-Click **ETG** at the upper right to open the local ledger at any time. The draggable review panel opens alongside a player trade. **Give** and **Get** show aggregated item IDs with quantities and gold. For example, 123x4 means four units of item ID 123. Check item links and quality in Blizzard's window too.
+Click the round **EasyTradeGuard coin icon** on the minimap to open or close the local ledger at any time. Left-drag to reposition it; the angle is saved per character. If your UI hides minimap buttons, use `/etg` or `/etg panel`. The draggable review panel opens alongside a player trade. **Give** and **Get** show aggregated item IDs with quantities and gold. For example, 123x4 means four units of item ID 123. Check item links and quality in Blizzard's window too.
 
 - **Lock sale** compares subsequent offers with the current totals.
 - **Mark gift** deliberately marks an outgoing-only offer.
@@ -49,7 +49,7 @@ Run `luac5.1 -p *.lua tests/*.lua` and `lua5.1 tests/run.lua` from this folder. 
 
 For live testing, use two players and low-value items in Forever.
 
-1. Check the ETG launcher, panel placement, drag, close and reopen with Show trade. Check both name/realm and both money fields as they change. Verify empty slots and split stacks.
+1. Check the minimap icon (click, tooltip, drag and position after reload), panel placement, drag, close and reopen with Show trade. Check both name/realm and both money fields as they change. Verify empty slots and split stacks.
 2. Lock a sale, change each item, quantity and gold separately. Check warnings before Trade. Mark a gift and then modify it.
 3. Cancel after acceptance and reopen. Verify no agreement, no stale intent and no duplicate record. Check enchant slot handling and Lua/taint errors.
 4. Use the guided Craft agreement form (including a pasted link and invalid quantity), complete a cheap handover, verify inventory and use the explicit two-step confirmation. Reload and verify the balance. Return the product in two trades, confirming each. Check the remaining amount after each step.
