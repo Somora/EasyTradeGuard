@@ -150,7 +150,7 @@ local function run(input)
         elseif cmd == "reset" then active.plan = nil
         else assert(cmd == "show") end
         G.draw(active)
-        G.visible(true)
+        G.visible(true, cmd == "show")
     end
 end
 

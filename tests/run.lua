@@ -25,6 +25,12 @@ function CreateFrame(kind,name)
     if kind == "Frame" then listener = f end
     return f
 end
+local tradeVisible,tradeForbidden=false,false
+local tradeLeft,tradeBottom,tradeWidth,tradeHeight,tradeScale=300,300,300,400,1
+UIParent={GetRect=function() return 0,0,1200,900 end,GetEffectiveScale=function() return 1 end}
+TradeFrame={IsVisible=function() return tradeVisible end,IsForbidden=function() return tradeForbidden end,
+    GetRect=function() assert(not tradeForbidden); return tradeLeft,tradeBottom,tradeWidth,tradeHeight end,
+    GetEffectiveScale=function() return tradeScale end}
 local cursorX,cursorY,shape=0,0,"ROUND"
 Minimap={GetWidth=function() return 140 end,GetHeight=function() return 140 end, GetFrameLevel=function() return 3 end,
     GetCenter=function() return 500,500 end,GetEffectiveScale=function() return 1 end,
@@ -85,13 +91,56 @@ icon:OnMouseDown(); icon:OnClick()
 icon:OnMouseDown(); icon:OnClick()
 print("PASS: named minimap icon, circular/square drag, position saved")
 local function last() return db.history[1] end
-local function start() fire("TRADE_SHOW") end
-local function finish() fire("TRADE_CLOSED") end
+local function start() tradeVisible=true; fire("TRADE_SHOW") end
+local function finish() tradeVisible=false; fire("TRADE_CLOSED") end
 sent = {{10,2},{10,3}}
-start()
+-- TRADE_SHOW may precede the Blizzard window's geometry/visibility.
+tradeVisible=false
+fire("TRADE_SHOW")
+local tradePanel=named.EasyTradeGuardTradePanel
+local dockTicker=named.EasyTradeGuardDockTicker
+assert(not tradePanel:IsShown() and dockTicker:IsShown())
+tradeVisible=true
+dockTicker:OnUpdate(.1)
+assert(tradePanel:IsShown() and tradePanel.point[2]==UIParent and tradePanel.point[3]=="BOTTOMLEFT")
+assert(tradePanel.point[4]==610 and tradePanel.point[5]==700)
+-- Move and scale the host window without anchoring to it.
+tradeLeft=350
+dockTicker:OnUpdate(.1)
+assert(tradePanel.point[4]==660)
+tradeScale=.8
+dockTicker:OnUpdate(.1)
+assert(math.abs(tradePanel.point[4]-530)<.001 and math.abs(tradePanel.point[5]-560)<.001)
+tradeScale=1
+tradeLeft=800
+dockTicker:OnUpdate(.1)
+assert(tradePanel.point[4]==400) -- flipped left
+tradePanel:OnDragStart(); tradePanel:OnDragStop()
+tradeLeft=100
+dockTicker:OnUpdate(.1)
+assert(tradePanel.point[4]==400) -- detached panel stays put
+buttons["Dock"]:OnClick()
+assert(tradePanel.point[4]==410)
+tradeForbidden=true
+dockTicker:OnUpdate(.1)
+assert(not tradePanel:IsShown())
+tradeForbidden=false
+dockTicker:OnUpdate(.1)
+assert(tradePanel:IsShown())
+-- An explicit Show trade works even in an alternative UI.
+tradeVisible=false
+dockTicker:OnUpdate(.1)
+assert(not tradePanel:IsShown())
+cmd("show")
+assert(tradePanel:IsShown() and tradePanel.point[1]=="TOPRIGHT")
+tradeVisible=true
+buttons["Dock"]:OnClick()
+assert(tradePanel.point[4]==410)
 buttons["Mark gift"]:OnClick()
 finish()
 assert(last().plan.mode == "gift" and last().offer.give.items[10] == 5)
+assert(not tradePanel:IsShown() and not dockTicker:IsShown())
+print("PASS: delayed dock, move/scale, left fallback, detach, reattach, forbidden frame, explicit fallback and close")
 cmd("confirm 1")
 assert(not next(db.due))
 start()

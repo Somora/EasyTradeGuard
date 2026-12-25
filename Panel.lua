@@ -2,8 +2,13 @@ local _, G = ...
 -- All controls are addon-owned. No secure/protected trade button is touched.
 local teal, muted, orange = {.25,.85,.77}, {.72,.76,.80}, {1,.62,.32}
 local function color(f, c) f:SetTextColor(unpack(c)) end
-local function panel(w,h,point,x,y)
-    local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+local function number(v)
+    return (not issecretvalue or not issecretvalue(v))
+        and (not canaccessvalue or canaccessvalue(v))
+        and type(v)=="number" and v==v and math.abs(v)<1000000
+end
+local function panel(w,h,point,x,y,name)
+    local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     f:SetSize(w,h)
     f:SetPoint(point, UIParent, point, x,y)
     f:SetFrameStrata("DIALOG")
@@ -48,8 +53,71 @@ end
 local function hide(f) f:Hide() end
 local function enabled(b,value) if value then b:Enable() else b:Disable() end end
 
-local frame = panel(390,306,"TOPRIGHT",-20,-145)
-local title = label(frame,14,12,326,"GameFontNormalLarge"); color(title,teal)
+local frame = panel(390,306,"TOPRIGHT",-20,-145,"EasyTradeGuardTradePanel")
+local ticker=CreateFrame("Frame","EasyTradeGuardDockTicker")
+ticker:Hide()
+local requested,detached,lastX,lastY=false,false,nil,nil
+local elapsed=0
+
+-- Read screen geometry only. Anchor our own panel exclusively to UIParent,
+-- never to TradeFrame: addons may move or reparent the Blizzard window.
+local function tradeGeometry()
+    assert(TradeFrame and (not TradeFrame.IsForbidden or not TradeFrame:IsForbidden()))
+    local visible=TradeFrame:IsVisible()
+    assert((not issecretvalue or not issecretvalue(visible))
+        and (not canaccessvalue or canaccessvalue(visible)) and visible==true)
+    local left,bottom,width,height=TradeFrame:GetRect()
+    local parentLeft,parentBottom,sw,sh=UIParent:GetRect()
+    local ts,ps=TradeFrame:GetEffectiveScale(),UIParent:GetEffectiveScale()
+    -- Nil and restricted geometry must never be compared or transformed.
+    assert(number(left) and number(bottom) and number(width) and number(height)
+        and number(parentLeft) and number(parentBottom) and number(sw) and number(sh)
+        and number(ts) and number(ps))
+    assert(width>0 and height>0 and sw>0 and sh>0 and ts>0 and ps>0)
+    local scale=ts/ps
+    return left*scale-parentLeft,bottom*scale-parentBottom,width*scale,height*scale,sw,sh
+end
+local function dock()
+    if not requested or detached then return false end
+    local ok,left,bottom,width,height,sw,sh=pcall(tradeGeometry)
+    if not ok then
+        frame:Hide()
+        lastX,lastY=nil,nil
+        return false
+    end
+    local margin,gap,pw,ph=8,10,390,306
+    local right,top=left+width,bottom+height
+    local x,y=right+gap,top
+    if x+pw>sw-margin then
+        if left-gap-pw>=margin then
+            x=left-gap-pw
+        elseif bottom-gap-ph>=margin then
+            x,y=left,bottom-gap
+        elseif top+gap+ph<=sh-margin then
+            x,y=left,top+gap+ph
+        end
+    end
+    x=math.max(margin,math.min(x,sw-pw-margin))
+    y=math.max(ph+margin,math.min(y,sh-margin))
+    -- Position before Show: never flash at the original fallback anchor.
+    if lastX~=x or lastY~=y then
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x,y)
+        lastX,lastY=x,y
+    end
+    frame:Show()
+    return true
+end
+ticker:SetScript("OnUpdate",function(_,dt)
+    elapsed=elapsed+dt
+    if elapsed>=.08 then elapsed=0; dock() end
+end)
+frame:SetScript("OnDragStart",function(self)
+    detached=true
+    self:StartMoving()
+end)
+frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
+local title = label(frame,14,12,279,"GameFontNormalLarge"); color(title,teal)
 local warning = label(frame,14,42,362,"GameFontNormal")
 local details = label(frame,14,83,362); details:SetHeight(130)
 local feedback = label(frame,14,207,362); color(feedback,orange)
@@ -59,6 +127,7 @@ local function perform(command)
     feedback:SetText(ok and "" or "Cannot apply: review the current offer and partner.")
     return ok
 end
+button(frame,298,8,50,"Dock",function() detached=false; lastX,lastY=nil,nil; dock() end)
 button(frame,354,8,26,"X",function() G.visible(false) end)
 button(frame,12,234,116,"Lock sale",function() perform("lock") end)
 button(frame,137,234,116,"Mark gift",function() perform("gift") end)
@@ -83,8 +152,27 @@ function G.draw(t)
     end
     details:SetText(body.."\nCheck item variants, quality and money yourself.")
 end
-function G.visible(show)
-    if show then frame:Show() else frame:Hide(); if form then form:Hide() end end
+function G.visible(show,allowFallback)
+    requested=show
+    if show then
+        ticker:Show()
+        if detached then frame:Show()
+        elseif not dock() and allowFallback then
+            -- An explicit Show trade still works with a replacement UI whose
+            -- Blizzard TradeFrame is hidden/unreadable.
+            detached=true
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-20,-145)
+            frame:Show()
+        end
+    else
+        ticker:Hide()
+        frame:StopMovingOrSizing()
+        detached=false
+        lastX,lastY=nil,nil
+        frame:Hide()
+        if form then form:Hide() end
+    end
 end
 
 form=panel(370,325,"CENTER",0,20)
@@ -231,11 +319,6 @@ end
 -- Only this button is moved; the minimap and Blizzard's controls are untouched.
 local launcher
 local defaultAngle=225
-local function number(v)
-    return (not issecretvalue or not issecretvalue(v))
-        and (not canaccessvalue or canaccessvalue(v))
-        and type(v)=="number" and v==v and math.abs(v)<1000000
-end
 local function currentAngle(db)
     return number(db.minimapAngle) and db.minimapAngle%360 or defaultAngle
 end
