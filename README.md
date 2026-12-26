@@ -1,4 +1,4 @@
-# EasyTradeGuard 0.1.0 · public beta
+# EasyTradeGuard 0.2.0 · public beta
 
 A local English checklist for World of Warcraft: Forever (Interface 16001). It helps you review player trades before clicking Trade. It cannot verify another player's intent, guarantee delivery, or detect fraud.
 

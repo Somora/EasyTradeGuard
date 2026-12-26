@@ -1,10 +1,12 @@
-## Unreleased
+# EasyTradeGuard Changelog
+
+## 0.2.0 - public beta
 
 - Show readable item icons, names, quality and tooltips, with item ID fallback.
 - Highlight partner slot, quantity, variant and gold changes against a review baseline.
 - Recognize game-reported completion only for unchanged, accepted, readable trades; keep crafting ledger verification manual.
 
-# Unreleased - guided trade and crafting UI
+### Guided trade and crafting UI
 
 - Dock the review panel beside the visible trade window and follow movement without anchoring to Blizzard controls; support manual detach and reattach.
 - Added a movable native minimap launcher with per-character position, a dark trade review panel and guided sale/crafting forms for item IDs, pasted item links, quantities and gold.
