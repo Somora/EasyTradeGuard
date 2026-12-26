@@ -299,3 +299,35 @@ assert(last().status=="uncertain")
 buttons["I verified - apply"]:OnClick(); assert(last().status=="cancelled")
 print("PASS: guided terms, ledger search, explicit resolution, local copy and partial delivery")
 print("PASS: manifest, panel, commands, events, ledger and restricted reads")
+
+-- Positive completion needs an accepted, readable unchanged snapshot, the
+-- exact localized client completion event and close; agreements stay manual.
+local variant="a"
+function GetTradePlayerItemLink(i) local a=sent[i]; if a then return "|Hitem:"..a[1]..":"..variant.."|h[mat]|h" end end
+function GetTradeTargetItemLink(i) local a=got[i]; if a then return "|Hitem:"..a[1]..":"..variant.."|h[result]|h" end end
+ERR_TRADE_COMPLETE="Trade complete."
+function GetGameMessageInfo(n) return n==1 and "ERR_TRADE_COMPLETE" or "ERR_OTHER" end
+local t=100
+function GetTime() return t end
+sent,got,pay,receive={{10,2}},{{20,2}},0,100
+start(); local active=select(2,G.data()); assert(active.offer.take.slots[1].link and active.offer.take.slots[1].quality==1)
+buttons["Review"]:OnClick(); got[1][2]=1; receive=200; fire("TRADE_TARGET_ITEM_CHANGED")
+local delta,rows=G.delta(active.baseline,active.offer.take)
+assert(#delta==2 and rows[1] and delta[1]:find("x2 -> x1",1,true))
+buttons["Review"]:OnClick(); variant="b"; fire("TRADE_TARGET_ITEM_CHANGED")
+assert(G.delta(active.baseline,active.offer.take)[1]:find("variant changed",1,true))
+buttons["Review"]:OnClick(); got={}; fire("TRADE_TARGET_ITEM_CHANGED"); assert(G.delta(active.baseline,active.offer.take)[1]:find("- result",1,true)); finish()
+got={{20,2}}; start(); fire("TRADE_ACCEPT_UPDATE",1,1); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); finish(); assert(last().status=="game-confirmed")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); finish(); assert(last().status=="uncertain"); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); assert(last().status=="game-confirmed")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); finish(); t=t+3; fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); assert(last().status=="uncertain")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); variant="c"; fire("TRADE_TARGET_ITEM_CHANGED"); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); finish(); assert(last().status=="uncertain")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); fire("TRADE_REQUEST_CANCEL"); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); assert(last().status=="cancelled")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); finish(); fire("TRADE_REQUEST_CANCEL"); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); assert(last().status=="uncertain")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); fire("UI_INFO_MESSAGE",1,"Other info"); finish(); assert(last().status=="uncertain")
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); fire("UI_INFO_MESSAGE",2,ERR_TRADE_COMPLETE); finish(); assert(last().status=="uncertain")
+GetTradeTargetItemLink=function() return secret end
+start(); fire("TRADE_ACCEPT_UPDATE",1,1); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); finish(); assert(last().status=="uncertain" and not last().offer.take.slots[1].link)
+function GetTradeTargetItemLink(i) local a=got[i]; if a then return "|Hitem:"..a[1]..":a|h[result]|h" end end
+sent,got,pay,receive={{10,2}},{},0,0
+start(); cmd("craft 10x2 20x1"); fire("TRADE_ACCEPT_UPDATE",1,1); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); finish(); assert(last().gameReported and last().status=="uncertain" and not db.due[last().id])
+print("PASS: slot presentation and exact quantity/money/variant/removal changes, strict completion, late/cancelled/changed/unreadable outcomes and manual crafting")

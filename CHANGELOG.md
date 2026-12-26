@@ -1,3 +1,9 @@
+## Unreleased
+
+- Show readable item icons, names, quality and tooltips, with item ID fallback.
+- Highlight partner slot, quantity, variant and gold changes against a review baseline.
+- Recognize game-reported completion only for unchanged, accepted, readable trades; keep crafting ledger verification manual.
+
 # Unreleased - guided trade and crafting UI
 
 - Dock the review panel beside the visible trade window and follow movement without anchoring to Blizzard controls; support manual detach and reattach.

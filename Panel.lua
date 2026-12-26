@@ -53,7 +53,7 @@ end
 local function hide(f) f:Hide() end
 local function enabled(b,value) if value then b:Enable() else b:Disable() end end
 
-local frame = panel(390,306,"TOPRIGHT",-20,-145,"EasyTradeGuardTradePanel")
+local frame = panel(390,435,"TOPRIGHT",-20,-145,"EasyTradeGuardTradePanel")
 local ticker=CreateFrame("Frame","EasyTradeGuardDockTicker")
 ticker:Hide()
 local requested,detached,lastX,lastY=false,false,nil,nil
@@ -85,7 +85,7 @@ local function dock()
         lastX,lastY=nil,nil
         return false
     end
-    local margin,gap,pw,ph=8,10,390,306
+    local margin,gap,pw,ph=8,10,390,435
     local right,top=left+width,bottom+height
     local x,y=right+gap,top
     if x+pw>sw-margin then
@@ -117,10 +117,45 @@ frame:SetScript("OnDragStart",function(self)
     self:StartMoving()
 end)
 frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
-local title = label(frame,14,12,279,"GameFontNormalLarge"); color(title,teal)
+local title = label(frame,14,12,230,"GameFontNormalLarge"); color(title,teal)
 local warning = label(frame,14,42,362,"GameFontNormal")
-local details = label(frame,14,83,362); details:SetHeight(130)
-local feedback = label(frame,14,207,362); color(feedback,orange)
+local giveHeader=label(frame,14,80,175); color(giveHeader,teal)
+local takeHeader=label(frame,200,80,175); color(takeHeader,teal)
+local slots={give={},take={}}
+local red={1,.24,.25}
+local function quality(q)
+    if type(q)=="number" and type(ITEM_QUALITY_COLORS)=="table" then
+        local c=ITEM_QUALITY_COLORS[q]
+        if c and c.r and c.g and c.b then return {c.r,c.g,c.b} end
+    end
+    return muted
+end
+for _,key in ipairs({"give","take"}) do
+    local x=key=="give" and 14 or 200
+    for i=1,6 do
+        local b=CreateFrame("Button",nil,frame)
+        b:SetSize(174,24); b:SetPoint("TOPLEFT",x,-(100+(i-1)*25))
+        local icon=b:CreateTexture(nil,"ARTWORK"); icon:SetSize(22,22); icon:SetPoint("LEFT")
+        local name=label(b,26,2,145)
+        b.icon,b.itemName=icon,name
+        b:SetScript("OnEnter",function(self)
+            if not GameTooltip or not self.item then return end
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            local item=self.item
+            local ok=false
+            if item.link and GameTooltip.SetHyperlink then ok=pcall(GameTooltip.SetHyperlink,GameTooltip,item.link) end
+            if not ok then GameTooltip:AddLine(item.name or ("Item #"..item.id)); GameTooltip:AddLine("Item ID: "..item.id) end
+            GameTooltip:AddLine("Quantity: "..item.count,1,1,1)
+            if not item.link then GameTooltip:AddLine("Item variant not verified",1,.5,.3) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        slots[key][i]=b
+    end
+end
+local changeText=label(frame,14,257,362); changeText:SetHeight(52); color(changeText,red)
+local details=label(frame,14,308,362); details:SetHeight(40)
+local feedback=label(frame,14,350,362); color(feedback,orange)
 local form, ledger
 local function perform(command)
     local ok=G.command(command)
@@ -128,13 +163,14 @@ local function perform(command)
     return ok
 end
 button(frame,298,8,50,"Dock",function() detached=false; lastX,lastY=nil,nil; dock() end)
+button(frame,247,8,48,"Review",function() perform("review") end)
 button(frame,354,8,26,"X",function() G.visible(false) end)
-button(frame,12,234,116,"Lock sale",function() perform("lock") end)
-button(frame,137,234,116,"Mark gift",function() perform("gift") end)
-button(frame,262,234,116,"Sale terms",function() G.openTerms("sale") end)
-button(frame,12,263,116,"Craft agreement",function() G.openTerms("craft") end)
-button(frame,137,263,116,"History / due",function() G.openLedger() end)
-button(frame,262,263,116,"Reset plan",function() perform("reset") end)
+button(frame,12,375,116,"Lock sale",function() perform("lock") end)
+button(frame,137,375,116,"Mark gift",function() perform("gift") end)
+button(frame,262,375,116,"Sale terms",function() G.openTerms("sale") end)
+button(frame,12,404,116,"Craft agreement",function() G.openTerms("craft") end)
+button(frame,137,404,116,"History / due",function() G.openLedger() end)
+button(frame,262,404,116,"Reset plan",function() perform("reset") end)
 
 function G.draw(t)
     local o,p=t.offer,t.plan
@@ -143,14 +179,26 @@ function G.draw(t)
     color(warning, (message:find("UNKNOWN",1,true) or message:find("CHANGED",1,true)
         or message:find("UNMATCHED",1,true) or message:find("ONE-WAY",1,true)) and orange or teal)
     warning:SetText(message)
-    local body=o and ("GIVE: "..G.describe(o.give).."\nGET:  "..G.describe(o.take))
-        or "Incomplete data: check Blizzard's trade window manually."
-    if p then
-        body=body.."\nPLAN: "..p.mode
-        if p.give then body=body.." / "..G.describe(p.give).." -> "..G.describe(p.take) end
-        if p.product then body=body.."\nProduct due: "..p.product.."x"..p.count end
+    local changes,changedRows=G.delta(t.baseline,o and o.take)
+    for _,key in ipairs({"give","take"}) do
+        local side=o and o[key]
+        local cash=side and ("%.4fg"):format(side.cash/10000) or "?"
+        local header=key=="give" and giveHeader or takeHeader
+        header:SetText((key=="give" and "GIVE: " or "GET: ")..cash)
+        color(header,key=="take" and t.baseline and side and t.baseline.cash~=side.cash and red or teal)
+        for i,b in ipairs(slots[key]) do
+            local item=side and (side.slots or {})[i]
+            b.item=item
+            b.icon:SetTexture(item and item.texture or "Interface\\Icons\\INV_Misc_QuestionMark")
+            b.itemName:SetText(item and (item.name.." x"..item.count..(item.link and "" or " ?")) or ("Slot "..i.." —"))
+            color(b.itemName,key=="take" and changedRows[i] and red or (item and quality(item.quality) or muted))
+        end
     end
-    details:SetText(body.."\nCheck item variants, quality and money yourself.")
+    local lines={}
+    for i=1,math.min(3,#changes) do lines[#lines+1]=changes[i] end
+    if #changes>3 then lines[#lines+1]="+"..(#changes-3).." more changed slots (red)" end
+    changeText:SetText(#changes>0 and table.concat(lines,"\n") or "Review partner offer before accepting; ? means unverified variant.")
+    details:SetText(p and ("PLAN: "..p.mode..(p.product and (" / product due: "..p.product.."x"..p.count) or "")) or "No plan locked. Review captures current partner offer.")
 end
 function G.visible(show,allowFallback)
     requested=show
