@@ -55,6 +55,7 @@ local function event(_, name, arg, arg2)
         if arg == addon then
             EasyTradeGuardDB = EasyTradeGuardDB or {serial=0, history={}, due={}}
             db = EasyTradeGuardDB
+            G.initializeLedgerMetadata(db)
             events:UnregisterEvent(name)
             G.ready()
         end
@@ -144,7 +145,7 @@ local function run(input)
     elseif cmd == "due" then
         if not next(db.due) then say("No outstanding products.") end
         for id, d in pairs(db.due) do
-            say("#"..id.." "..d.who.." owes "..d.product.."x"..d.count.." for "..G.describe(d.give))
+            say(G.dueReport(id,d))
         end
     elseif cmd == "clear" then
         assert(not active and rest == "YES")

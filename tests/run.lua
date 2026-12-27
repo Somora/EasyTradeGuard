@@ -38,6 +38,8 @@ Minimap={GetWidth=function() return 140 end,GetHeight=function() return 140 end,
 function GetCursorPosition() return cursorX,cursorY end
 function GetMinimapShape() return shape end
 date = os.date
+local clock=1700000000
+function GetServerTime() return clock end
 SlashCmdList = {}
 local who, sent, got, pay, receive = "Maker", {}, {}, 0, 0
 local secret = {}
@@ -152,7 +154,9 @@ finish()
 finish()
 assert(last().status == "uncertain" and not next(db.due) and db.serial == 2)
 cmd("confirm 2")
-assert(db.due[2].count == 3)
+assert(db.due[2].count == 3 and db.due[2].createdAt==clock)
+clock=clock+90000
+assert(G.dueAge(db.due[2])=="1d 1h old")
 G, cmd = loadAddon()
 assert(math.abs(db.minimapAngle-45)<0.001 and math.abs(named.EasyTradeGuardMinimapButton.point[4]-72/math.sqrt(2))<0.001)
 sent, got, pay = {}, {{20,1}}, 0
@@ -244,14 +248,25 @@ assert(#db.history == 0 and db.due[ref].count == 3)
 who, sent, got, pay, receive = "Maker", {{10,2}}, {}, 0, 0
 start()
 buttons["Craft agreement"]:OnClick()
-local offset=#edits-6
-local give,take,paid,received,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5]
+local offset=#edits-7
+local give,take,paid,received,template,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5],edits[offset+6]
 give:SetText("|cffffffff|Hitem:10::::::::|h[Material with spaces]|h|rx2")
 take:SetText("20x3")
 paid:SetText("not gold")
 buttons["Apply terms"]:OnClick()
 assert(not select(2,G.data()).plan)
 paid:SetText("0")
+template:SetText("Craft basic")
+buttons["Save template"]:OnClick()
+assert(db.templates.craft["Craft basic"].give=="10x2")
+assert(not select(2,G.data()).plan) -- save is not apply
+give:SetText(""); take:SetText("")
+template:SetText("")
+buttons["Next saved"]:OnClick()
+assert(template:GetText()=="Craft basic")
+buttons["Load template"]:OnClick()
+assert(give:GetText()=="10x2" and take:GetText()=="20x3")
+assert(not select(2,G.data()).plan) -- load is not apply
 buttons["Apply terms"]:OnClick()
 assert(select(2,G.data()).plan.mode=="craft")
 finish()
@@ -267,6 +282,7 @@ buttons["Confirm record"]:OnClick()
 assert(last().status=="uncertain" and not db.due[craftID])
 buttons["I verified - apply"]:OnClick()
 assert(last().status=="user-confirmed" and db.due[craftID].count==3)
+assert(db.due[craftID].createdAt==clock and G.dueAge(db.due[craftID])=="<1h old")
 buttons["Copy report"]:OnClick()
 assert(copy.text:find("user%-confirmed"))
 buttons["Outstanding"]:OnClick()
@@ -277,6 +293,7 @@ assert(not buttons["Plan (partial) delivery"].enabled)
 sent,got={},{{20,1}}
 start()
 assert(buttons["Plan (partial) delivery"].enabled)
+assert(named.EasyTradeGuardTradePanel.dueNotice:GetText():find("outstanding agreement",1,true))
 buttons["Plan (partial) delivery"]:OnClick()
 assert(select(2,G.data()).plan.mode=="delivery")
 finish()
@@ -331,3 +348,31 @@ function GetTradeTargetItemLink(i) local a=got[i]; if a then return "|Hitem:"..a
 sent,got,pay,receive={{10,2}},{},0,0
 start(); cmd("craft 10x2 20x1"); fire("TRADE_ACCEPT_UPDATE",1,1); fire("UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE); finish(); assert(last().gameReported and last().status=="uncertain" and not db.due[last().id])
 print("PASS: slot presentation and exact quantity/money/variant/removal changes, strict completion, late/cancelled/changed/unreadable outcomes and manual crafting")
+
+-- Templates survive a reload, are type-separated, and invalid terms never
+-- overwrite a saved template. Loading produces an independent draft.
+assert(db.templates.craft["Craft basic"].take=="20x3")
+assert(not pcall(G.loadTemplate,db,"sale","Craft basic"))
+assert(not pcall(G.saveTemplate,db,"craft","Craft basic","10x2","20x3,21x1","0","0"))
+assert(db.templates.craft["Craft basic"].take=="20x3")
+assert(G.saveTemplate(db,"sale","Repeat vendor","101x2","102","0","4.5001")=="Repeat vendor")
+local draft=G.loadTemplate(db,"sale","Repeat vendor")
+assert(draft.give=="101x2" and draft.received=="4.5001")
+draft.give="changed"
+assert(G.loadTemplate(db,"sale","Repeat vendor").give=="101x2")
+G,cmd=loadAddon()
+assert(G.loadTemplate(db,"sale","Repeat vendor").received=="4.5001")
+G.deleteTemplate(db,"sale","Repeat vendor")
+assert(not pcall(G.loadTemplate,db,"sale","Repeat vendor") and db.templates.craft["Craft basic"])
+-- Existing ledgers without a time retain the recorded local date if present,
+-- age remains honestly unknown and partner notices compare exact full names.
+local legacy={history={{id=1,who="Maker-Realm",status="user-confirmed",plan={mode="craft",product=3},time="2026-01-01 09:00"}},
+    due={[1]={who="Maker-Realm",product=3,count=2,give={items={},cash=0}},
+    [2]={who="Other-Realm",product=3,count=1,give={items={},cash=0}}}}
+G.initializeLedgerMetadata(legacy)
+assert(legacy.due[1].createdLabel=="2026-01-01 09:00")
+assert(not legacy.due[1].createdAt and G.dueAge(legacy.due[1])=="age unknown")
+assert(G.dueReport(1,legacy.due[1]):find("2026-01-01",1,true))
+assert(G.countOutstanding(legacy,"Maker-Realm")==1 and G.countOutstanding(legacy,"Maker-Other")==0)
+who="Someone new";start();assert(named.EasyTradeGuardTradePanel.dueNotice:GetText()=="");finish()
+print("PASS: reusable validated templates, explicit draft load/apply, persistent timestamp and age, legacy uncertainty and exact-partner notice")

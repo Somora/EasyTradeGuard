@@ -1,5 +1,12 @@
 # EasyTradeGuard Changelog
 
+## 0.3.0 - public beta
+
+- Save, load and delete reusable local sale/crafting terms templates. Loading only fills the review form; explicitly apply the plan.
+- Record handover time and show outstanding agreement age; preserve unknown ages for legacy entries.
+- Quiet in-panel exact-partner reminder for open agreements.
+- Existing confirmation and trade protections remain unchanged.
+
 ## 0.2.0 - public beta
 
 - Show readable item icons, names, quality and tooltips, with item ID fallback.

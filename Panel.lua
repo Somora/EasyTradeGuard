@@ -53,7 +53,7 @@ end
 local function hide(f) f:Hide() end
 local function enabled(b,value) if value then b:Enable() else b:Disable() end end
 
-local frame = panel(390,435,"TOPRIGHT",-20,-145,"EasyTradeGuardTradePanel")
+local frame = panel(390,453,"TOPRIGHT",-20,-145,"EasyTradeGuardTradePanel")
 local ticker=CreateFrame("Frame","EasyTradeGuardDockTicker")
 ticker:Hide()
 local requested,detached,lastX,lastY=false,false,nil,nil
@@ -85,7 +85,7 @@ local function dock()
         lastX,lastY=nil,nil
         return false
     end
-    local margin,gap,pw,ph=8,10,390,435
+    local margin,gap,pw,ph=8,10,390,453
     local right,top=left+width,bottom+height
     local x,y=right+gap,top
     if x+pw>sw-margin then
@@ -155,7 +155,8 @@ for _,key in ipairs({"give","take"}) do
 end
 local changeText=label(frame,14,257,362); changeText:SetHeight(52); color(changeText,red)
 local details=label(frame,14,308,362); details:SetHeight(40)
-local feedback=label(frame,14,350,362); color(feedback,orange)
+local dueNotice=label(frame,14,350,362); color(dueNotice,teal); frame.dueNotice=dueNotice
+local feedback=label(frame,14,368,362); color(feedback,orange)
 local form, ledger
 local function perform(command)
     local ok=G.command(command)
@@ -165,12 +166,12 @@ end
 button(frame,298,8,50,"Dock",function() detached=false; lastX,lastY=nil,nil; dock() end)
 button(frame,247,8,48,"Review",function() perform("review") end)
 button(frame,354,8,26,"X",function() G.visible(false) end)
-button(frame,12,375,116,"Lock sale",function() perform("lock") end)
-button(frame,137,375,116,"Mark gift",function() perform("gift") end)
-button(frame,262,375,116,"Sale terms",function() G.openTerms("sale") end)
-button(frame,12,404,116,"Craft agreement",function() G.openTerms("craft") end)
-button(frame,137,404,116,"History / due",function() G.openLedger() end)
-button(frame,262,404,116,"Reset plan",function() perform("reset") end)
+button(frame,12,393,116,"Lock sale",function() perform("lock") end)
+button(frame,137,393,116,"Mark gift",function() perform("gift") end)
+button(frame,262,393,116,"Sale terms",function() G.openTerms("sale") end)
+button(frame,12,422,116,"Craft agreement",function() G.openTerms("craft") end)
+button(frame,137,422,116,"History / due",function() G.openLedger() end)
+button(frame,262,422,116,"Reset plan",function() perform("reset") end)
 
 function G.draw(t)
     local o,p=t.offer,t.plan
@@ -199,6 +200,8 @@ function G.draw(t)
     if #changes>3 then lines[#lines+1]="+"..(#changes-3).." more changed slots (red)" end
     changeText:SetText(#changes>0 and table.concat(lines,"\n") or "Review partner offer before accepting; ? means unverified variant.")
     details:SetText(p and ("PLAN: "..p.mode..(p.product and (" / product due: "..p.product.."x"..p.count) or "")) or "No plan locked. Review captures current partner offer.")
+    local dueCount=(o and not t.restricted) and G.countOutstanding(G.data(),o.who) or 0
+    dueNotice:SetText(dueCount>0 and (dueCount.." outstanding agreement(s) with this partner — see History / due.") or "")
 end
 function G.visible(show,allowFallback)
     requested=show
@@ -223,7 +226,7 @@ function G.visible(show,allowFallback)
     end
 end
 
-form=panel(370,325,"CENTER",0,20)
+form=panel(370,421,"CENTER",0,20)
 local formTitle=label(form,14,12,320,"GameFontNormalLarge"); color(formTitle,teal)
 local tip=label(form,14,42,342); tip:SetText("Use IDs or pasted item links. Add x quantity (e.g. 123x4); separate items with commas.")
 local giveName=label(form,14,95,342)
@@ -236,6 +239,40 @@ local receiveName=label(form,194,198,155); receiveName:SetText("Gold you receive
 local received=field(form,200,217,152)
 local errorLabel=label(form,14,249,342); color(errorLabel,orange)
 local mode
+local templateLabel=label(form,14,328,342)
+templateLabel:SetText("Template name (saved locally; pick or type a name)")
+local templateName=field(form,20,348,244)
+templateName:SetMaxLetters(40)
+local function templateAction(fn, success)
+    local db=G.data()
+    local ok,result=pcall(fn,db,mode,templateName:GetText())
+    errorLabel:SetText(ok and success or "Cannot use template. Check name, terms, type and limit (30).")
+    return ok,result
+end
+button(form,267,348,89,"Next saved",function()
+    local db=G.data()
+    local names=G.templateNames(db,mode)
+    if #names==0 then errorLabel:SetText("No saved templates for these terms.");return end
+    local current=0
+    for i,name in ipairs(names) do if name==templateName:GetText() then current=i;break end end
+    templateName:SetText(names[current%#names+1])
+    errorLabel:SetText("Select Load to fill the form; no trade action.")
+end)
+button(form,14,385,110,"Save template",function()
+    local ok,name=templateAction(function(db,kind,key)
+        return G.saveTemplate(db,kind,key,give:GetText(),take:GetText(),paid:GetText(),
+            kind=="craft" and "0" or received:GetText())
+    end,"Template saved (replaces same name). Terms not applied.")
+    if ok then templateName:SetText(name) end
+end)
+button(form,129,385,104,"Load template",function()
+    local ok,t=templateAction(G.loadTemplate,"Template loaded. Review, then Apply terms.")
+    if ok then give:SetText(t.give);take:SetText(t.take);paid:SetText(t.paid);received:SetText(t.received) end
+end)
+button(form,238,385,118,"Delete template",function()
+    local ok=templateAction(G.deleteTemplate,"Template deleted; current terms unchanged.")
+    if ok then templateName:SetText("") end
+end)
 button(form,334,8,26,"X",function() hide(form) end)
 button(form,14,287,162,"Apply terms",function()
     local ok=G.setTerms(mode,give:GetText(),take:GetText(),paid:GetText(),
@@ -250,7 +287,7 @@ function G.openTerms(kind)
     formTitle:SetText(kind=="craft" and "Crafting agreement" or "Sale / purchase terms")
     giveName:SetText(kind=="craft" and "Materials you hand over" or "Items you give")
     takeName:SetText(kind=="craft" and "One product owed later" or "Items you expect")
-    give:SetText(""); take:SetText(""); paid:SetText("0"); received:SetText("0")
+    give:SetText(""); take:SetText(""); paid:SetText("0"); received:SetText("0"); templateName:SetText("")
     if kind=="craft" then received:Hide(); receiveName:Hide() else received:Show(); receiveName:Show() end
     errorLabel:SetText("")
     form:Show()
@@ -291,7 +328,7 @@ end
 copyButton=button(ledger,14,417,98,"Copy report",function()
     local db=G.data(); local r=chosen and db and findRecord(db,chosen)
     if r then
-        G.export(tab=="due" and ("#"..chosen.." "..r.who.." owes "..r.product.."x"..r.count.." for "..G.describe(r.give))
+        G.export(tab=="due" and G.dueReport(chosen,r)
             or G.report(r))
     end
 end)
@@ -328,8 +365,8 @@ function G.refreshLedger()
         end
     else
         for id,d in pairs(db.due) do
-            local line="#"..id.."  "..d.who.." owes "..d.product.."x"..d.count
-            if (line.." "..G.describe(d.give)):lower():find(query,1,true) then entries[#entries+1]={id=id,text=line} end
+            local line="#"..id.."  "..d.who.." owes "..d.product.."x"..d.count.."  |  "..G.dueAge(d)
+            if (line.." "..G.dueReport(id,d)):lower():find(query,1,true) then entries[#entries+1]={id=id,text=line} end
         end
         table.sort(entries,function(a,b) return a.id>b.id end)
     end
@@ -351,7 +388,7 @@ function G.refreshLedger()
     if not canResolve then armed=nil end
     enabled(verifyButton,armed and canResolve)
     if not r then selection:SetText("Select a record for details.")
-    elseif tab=="due" then selection:SetText("#"..chosen.."  "..r.who.."\nOutstanding: "..r.product.."x"..r.count.."\nMaterials / fee: "..G.describe(r.give))
+    elseif tab=="due" then selection:SetText("#"..chosen.."  "..r.who.."\nOutstanding: "..r.product.."x"..r.count.."\nMaterials / fee: "..G.describe(r.give).."\nRecorded: "..(r.createdLabel or "unknown").." / "..G.dueAge(r))
     else selection:SetText(G.report(r)) end
     if armed=="confirm" then instruction:SetText("Check inventory and money first. Apply only if this record actually completed.")
     elseif armed=="cancel" then instruction:SetText("Verify that this trade did NOT complete before marking it cancelled.")

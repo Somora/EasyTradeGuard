@@ -1,4 +1,4 @@
-# EasyTradeGuard 0.2.0 · public beta
+# EasyTradeGuard 0.3.0 · public beta
 
 A local English checklist for World of Warcraft: Forever (Interface 16001). It helps you review player trades before clicking Trade. It cannot verify another player's intent, guarantee delivery, or detect fraud.
 
@@ -17,6 +17,8 @@ Click the round **EasyTradeGuard coin icon** on the minimap to open or close the
 - Enter base IDs or pasted item links in the item fields, optionally followed by `x` and a quantity; comma-separate multiple items. A bare ID means one item. Leave an item field blank for no items. Gold accepts up to four decimal places. Invalid terms are rejected without changing the existing plan.
 - **Reset plan** removes the current plan; **History / due** opens the ledger. **Show trade** in the ledger reopens the active review panel.
 
+In Sale terms or Craft agreement, enter valid terms, type a template name and click **Save template**. Templates are stored per character and separated by agreement type (30 each); saving an existing name replaces it. Use **Next saved** to cycle names, **Load template** to fill the draft, then review and explicitly select **Apply terms**. Delete template only removes the saved terms. Neither template loading nor saving applies a plan or changes the actual trade.
+
 Neither panel nor any button changes the Blizzard trade. Stop to inspect one-way, changed, unmatched or unknown offers. Matching totals and marked gifts still warrant review.
 
 ## After closing
@@ -26,7 +28,7 @@ Accepting or closing a trade alone leaves the outcome **uncertain**. A normal sa
 - **Confirm record** then **I verified - apply** explicitly records a completed trade. Unknown, empty and unmatched offers cannot be confirmed.
 - **Cancel record** then **I verified - apply** marks an uncertain trade that did not complete as cancelled. Leave ambiguous records unresolved.
 - **Copy report** opens a local selection for Ctrl+C; Escape closes it. Nothing is transmitted.
-- History keeps the last 100 sessions per character. Outstanding crafting agreements persist separately.
+- History keeps the last 100 sessions per character. Outstanding crafting agreements persist separately. New records include the handover date and age, not a promised deadline; a legacy record shows a date if still recorded, otherwise unknown. The panel quietly indicates the number of open agreements with the exact current partner, without chat messages, auto-selection or auto-trading.
 
 A confirmed crafting handover opens an agreement. Select **Outstanding** in the ledger to see what is owed, the partner and the original materials/fee. During a return trade with that partner, choose the agreement and click **Plan (partial) delivery**. Receive only the product, up to the outstanding amount, without gold or outgoing items. Check receipt and confirm the **new** trade record. Partial returns reduce the balance. Full returns close it.
 

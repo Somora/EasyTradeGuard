@@ -167,6 +167,118 @@ function G.formPlan(mode, give, take, paid, received)
     return G.plan(mode, formList(give), formList(take), gold(paid), gold(received))
 end
 
+-- Templates are local terms only, not trades or trusted partner records.
+-- Rebuild the validated plan on every save and load; never stash mutable
+-- offer tables or auto-apply a template merely because a partner appeared.
+local function templateName(name)
+    assert(readable(name) and type(name) == "string")
+    name = name:match("^%s*(.-)%s*$")
+    assert(#name > 0 and #name <= 40 and not name:find("[%c|]"))
+    return name
+end
+
+local function templateGroup(db, mode)
+    assert(mode == "sale" or mode == "craft")
+    assert(type(db.templates) == "table" and type(db.templates[mode]) == "table")
+    return db.templates[mode]
+end
+
+local function itemList(items)
+    local entries = {}
+    for id,n in pairs(items) do entries[#entries+1] = id.."x"..n end
+    table.sort(entries)
+    return table.concat(entries,",")
+end
+
+function G.templateNames(db, mode)
+    local names = {}
+    for name in pairs(templateGroup(db, mode)) do
+        if type(name) == "string" then names[#names+1] = name end
+    end
+    table.sort(names)
+    return names
+end
+
+function G.saveTemplate(db, mode, name, give, take, paid, received)
+    local group = templateGroup(db, mode)
+    name = templateName(name)
+    local plan = G.formPlan(mode, give, take, paid, received)
+    if not group[name] then assert(#G.templateNames(db, mode) < 30) end
+    group[name] = {
+        give = itemList(plan.give.items),
+        take = mode == "craft" and (plan.product.."x"..plan.count) or itemList(plan.take.items),
+        paid = ("%.4f"):format(plan.give.cash/10000),
+        received = ("%.4f"):format(plan.take.cash/10000),
+    }
+    return name
+end
+
+function G.loadTemplate(db, mode, name)
+    local data = templateGroup(db, mode)[templateName(name)]
+    assert(type(data) == "table")
+    G.formPlan(mode, data.give, data.take, data.paid, data.received)
+    return {give=data.give,take=data.take,paid=data.paid,received=data.received}
+end
+
+function G.deleteTemplate(db, mode, name)
+    local group = templateGroup(db, mode)
+    name = templateName(name)
+    assert(group[name])
+    group[name] = nil
+end
+
+function G.now()
+    -- GetServerTime and WoW's time() both provide Unix seconds. If unavailable
+    -- or restricted, leave the age unknown rather than inventing a deadline.
+    for _, fn in ipairs({GetServerTime or false, time or false}) do
+        if type(fn) == "function" then
+            local ok, v = pcall(fn)
+            if ok and integer(v, 1) then return v end
+        end
+    end
+end
+
+function G.dueAge(d)
+    local now = G.now()
+    if not now or not integer(d.createdAt, 1) or now < d.createdAt then return "age unknown" end
+    local hours = math.floor((now-d.createdAt)/3600)
+    if hours == 0 then return "<1h old" end
+    if hours < 24 then return hours.."h old" end
+    return math.floor(hours/24).."d "..(hours%24) .."h old"
+end
+
+function G.dueReport(id,d)
+    return "#" .. id .. " " .. d.who .. " owes " .. d.product .. "x" .. d.count ..
+        " for " .. G.describe(d.give) .. " / recorded " .. (d.createdLabel or "unknown") ..
+        " / " .. G.dueAge(d)
+end
+
+function G.countOutstanding(db, who)
+    local count = 0
+    if not db or not readable(who) or type(who) ~= "string" then return count end
+    for _, d in pairs(db.due) do
+        if d.who == who then count = count + 1 end
+    end
+    return count
+end
+
+function G.initializeLedgerMetadata(db)
+    if type(db.templates) ~= "table" then db.templates = {} end
+    for _, mode in ipairs({"sale","craft"}) do
+        if type(db.templates[mode]) ~= "table" then db.templates[mode] = {} end
+    end
+    -- Older agreements may retain the handover record's local date string,
+    -- but no Unix timestamp. Show what is known; do not guess their age.
+    for _, row in ipairs(db.history) do
+        local d = db.due[row.id]
+        if d and row.who == d.who and row.status == "user-confirmed"
+            and row.plan and row.plan.mode == "craft" and row.plan.product == d.product then
+            if not d.createdAt and integer(row.createdAt, 1) then d.createdAt = row.createdAt end
+            if not d.createdLabel and type(row.time) == "string" then d.createdLabel = row.time end
+        end
+    end
+end
+
 function G.review(t)
     local o, p = t.offer, t.plan
     if not o or t.restricted then return "UNKNOWN - check both sides manually" end
@@ -193,7 +305,7 @@ end
 function G.finish(db, t, cancelled)
     local warning, match = G.review(t)
     db.serial = db.serial + 1
-    local row = {id=db.serial, time=date("%Y-%m-%d %H:%M"), who=t.who or "?",
+    local row = {id=db.serial, time=date("%Y-%m-%d %H:%M"), createdAt=G.now(), who=t.who or "?",
         offer=t.offer, plan=t.plan, warning=warning, match=match,
         status=cancelled and "cancelled" or "uncertain"}
     table.insert(db.history, 1, row)
@@ -207,7 +319,8 @@ function G.resolve(db, row, cancel)
     assert(row.match)
     local p = row.plan
     if p and p.mode == "craft" then
-        db.due[row.id] = {who=row.who, product=p.product, count=p.count, give=p.give}
+        db.due[row.id] = {who=row.who, product=p.product, count=p.count, give=p.give,
+            createdAt=row.createdAt, createdLabel=row.time}
     elseif p and p.mode == "delivery" then
         local d = db.due[p.ref]
         assert(d and d.who == row.who and d.product == p.product and d.count >= row.match)
