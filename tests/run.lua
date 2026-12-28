@@ -11,6 +11,9 @@ function widget:GetText() return rawget(self,"text") or "" end
 function widget:Show() self.shown=true end
 function widget:Hide() self.shown=false end
 function widget:IsShown() return self.shown end
+function widget:IsVisible()
+    return self.shown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible())
+end
 function widget:Enable() self.enabled=true end
 function widget:Disable() self.enabled=false end
 function widget:CreateFontString() return CreateFrame("label") end
@@ -20,8 +23,8 @@ function widget:SetBackdrop(v) self.backdrop=v end
 function widget:SetBackdropColor(...) self.bg={...} end
 function widget:SetBackdropBorderColor(...) self.edge={...} end
 function widget:SetTextColor(...) self.color={...} end
-function CreateFrame(kind,name)
-    local f = setmetatable({kind=kind,shown=true,enabled=true}, {__index=function(_, k)
+function CreateFrame(kind,name,parent)
+    local f = setmetatable({kind=kind,parent=parent,shown=true,enabled=true}, {__index=function(_, k)
         return widget[k] or function() end
     end})
     if name then named[name]=f end
@@ -93,8 +96,28 @@ assert(math.abs(icon.point[4]-72)<0.001)
 shape="ROUND"
 fire("PLAYER_LOGIN")
 assert(math.abs(icon.point[4]-72/math.sqrt(2))<0.001)
+local basicPanel=named.EasyTradeGuardBasic
+local advancedLedger=named.EasyTradeGuardLedger
+assert(not basicPanel:IsShown() and not advancedLedger:IsShown())
 icon:OnMouseDown(); icon:OnClick()
+assert(basicPanel:IsShown() and not advancedLedger:IsShown())
+assert(buttons["Style: Dark teal"]:IsVisible() and buttons["Sound: off"]:IsVisible())
+assert(not buttons["Show current trade"].enabled)
+assert(not buttons["Craft agreement"]:IsVisible() and not buttons["Sale terms"]:IsVisible())
+buttons["Advanced / ledger"]:OnClick()
+assert(not basicPanel:IsShown() and advancedLedger:IsShown())
+assert(not buttons["Craft agreement"].enabled and not buttons["Sale terms"].enabled)
+buttons["Basic"]:OnClick()
+assert(basicPanel:IsShown() and not advancedLedger:IsShown())
 icon:OnMouseDown(); icon:OnClick()
+assert(not basicPanel:IsShown())
+cmd(""); assert(basicPanel:IsShown() and not advancedLedger:IsShown())
+cmd("panel"); assert(not basicPanel:IsShown() and advancedLedger:IsShown())
+cmd(""); assert(basicPanel:IsShown() and not advancedLedger:IsShown())
+cmd("ledger"); assert(advancedLedger:IsShown() and not basicPanel:IsShown())
+icon:OnMouseDown(); icon:OnClick()
+assert(not advancedLedger:IsShown() and not basicPanel:IsShown())
+print("PASS: basic minimap/slash entry, style/sound, Advanced/Basic navigation, explicit panel and ledger shortcuts")
 print("PASS: named minimap icon, circular/square drag, position saved")
 local function last() return db.history[1] end
 local function start() tradeVisible=true; fire("TRADE_SHOW") end
@@ -110,6 +133,13 @@ tradeVisible=true
 dockTicker:OnUpdate(.1)
 assert(tradePanel:IsShown() and tradePanel.point[2]==UIParent and tradePanel.point[3]=="BOTTOMLEFT")
 assert(tradePanel.point[4]==610 and tradePanel.point[5]==700)
+assert(buttons["Advanced"]:IsVisible() and not buttons["Craft agreement"]:IsVisible()
+    and not buttons["Sale terms"]:IsVisible())
+assert(cmd("") and basicPanel:IsShown() and buttons["Show current trade"].enabled)
+buttons["Show current trade"]:OnClick()
+assert(tradePanel:IsShown() and not basicPanel:IsShown() and not advancedLedger:IsShown())
+assert(cmd("help"))
+
 -- Move and scale the host window without anchoring to it.
 tradeLeft=350
 dockTicker:OnUpdate(.1)
@@ -251,7 +281,7 @@ assert(#db.history == 0 and db.due[ref].count == 3)
 -- UI-driven form, search, manual confirm, partial delivery, and cancellation.
 who, sent, got, pay, receive = "Maker", {{10,2}}, {}, 0, 0
 start()
-buttons["Craft agreement"]:OnClick()
+buttons["Advanced"]:OnClick(); assert(buttons["Craft agreement"]:IsVisible() and buttons["Craft agreement"].enabled); buttons["Craft agreement"]:OnClick()
 local offset=#edits-9
 local give,take,paid,received,template,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5],edits[offset+6]
 give:SetText("|cffffffff|Hitem:10::::::::|h[Material with spaces]|h|rx2")
@@ -276,6 +306,8 @@ assert(select(2,G.data()).plan.mode=="craft")
 finish()
 local craftID=last().id
 local newIcon=named.EasyTradeGuardMinimapButton; newIcon:OnMouseDown(); newIcon:OnClick()
+assert(named.EasyTradeGuardBasic:IsShown() and not named.EasyTradeGuardLedger:IsShown())
+buttons["Advanced / ledger"]:OnClick()
 buttons["History"]:OnClick()
 search:SetText("#"..craftID.." ")
 local row
@@ -298,6 +330,13 @@ sent,got={},{{20,1}}
 start()
 assert(buttons["Plan (partial) delivery"].enabled)
 assert(named.EasyTradeGuardTradePanel.dueNotice:GetText():find("outstanding agreement",1,true))
+assert(buttons["View due"]:IsVisible())
+buttons["View due"]:OnClick()
+assert(named.EasyTradeGuardLedger:IsShown() and search:GetText()=="=Maker-Realm")
+assert(db.due[craftID].count==3)
+for text,b in pairs(buttons) do if b:IsShown() and b.recordID==craftID then row=b end end
+row:OnClick()
+assert(buttons["Plan (partial) delivery"].enabled)
 buttons["Plan (partial) delivery"]:OnClick()
 assert(select(2,G.data()).plan.mode=="delivery")
 finish()
@@ -306,7 +345,7 @@ G.openLedger(); buttons["History"]:OnClick(); search:SetText("#"..deliveryID.." 
 for text,b in pairs(buttons) do if b:IsShown() and text:find("#"..deliveryID.."  Maker",1,true) then row=b end end
 row:OnClick(); buttons["Confirm record"]:OnClick(); buttons["I verified - apply"]:OnClick()
 assert(db.due[craftID].count==2)
-start(); buttons["Sale terms"]:OnClick()
+start(); buttons["Advanced"]:OnClick(); assert(buttons["Sale terms"]:IsVisible() and buttons["Sale terms"].enabled); buttons["Sale terms"]:OnClick()
 give:SetText("10x1, 10x2"); take:SetText("20"); paid:SetText("0"); received:SetText("1.23456")
 buttons["Apply terms"]:OnClick(); assert(not select(2,G.data()).plan)
 received:SetText("1.25"); buttons["Apply terms"]:OnClick()
@@ -378,7 +417,7 @@ assert(legacy.due[1].createdLabel=="2026-01-01 09:00")
 assert(not legacy.due[1].createdAt and G.dueAge(legacy.due[1])=="age unknown")
 assert(G.dueReport(1,legacy.due[1]):find("2026-01-01",1,true))
 assert(G.countOutstanding(legacy,"Maker-Realm")==1 and G.countOutstanding(legacy,"Maker-Other")==0)
-who="Someone new";start();assert(named.EasyTradeGuardTradePanel.dueNotice:GetText()=="");finish()
+who="Someone new";start();assert(named.EasyTradeGuardTradePanel.dueNotice:GetText()=="" and not buttons["View due"]:IsShown());finish()
 print("PASS: reusable validated templates, explicit draft load/apply, persistent timestamp and age, legacy uncertainty and exact-partner notice")
 
 
@@ -394,7 +433,7 @@ db.changeSound=false
 who="Maker"; sent,got,pay,receive={{10,2}},{{20,2}},0,0
 start(); buttons["Review"]:OnClick(); got[1][2]=3; fire("TRADE_TARGET_ITEM_CHANGED")
 assert(played==0)
-G.openLedger(); buttons["Sound: off"]:OnClick()
+G.openBasic(); buttons["Sound: off"]:OnClick()
 assert(db.changeSound==true)
 fire("TRADE_UPDATE"); assert(played==0)
 buttons["Review"]:OnClick()
@@ -444,7 +483,7 @@ function GetCursorInfo() return kind,cursorID end
 function ClearCursor() clears=clears+1; kind,cursorID=nil,nil end
 clears=0
 sent,got,pay,receive={{10,2}},{},0,0
-start(); buttons["Craft agreement"]:OnClick()
+start(); buttons["Advanced"]:OnClick(); assert(buttons["Craft agreement"]:IsVisible() and buttons["Craft agreement"].enabled); buttons["Craft agreement"]:OnClick()
 offset=#edits-9
 give,take,paid,received,template,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5],edits[offset+6]
 kind,cursorID="item",10; give:OnReceiveDrag(); assert(give:GetText()=="10x1" and clears==1)

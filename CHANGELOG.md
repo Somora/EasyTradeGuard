@@ -2,6 +2,7 @@
 
 ## Unreleased - stable candidate
 
+- Compact default settings screen and ordinary trade review; Advanced opens the local ledger and agreement forms on demand. Existing records remain intact, and View due gives direct access to an exact partner's outstanding orders.
 - Optional, off-by-default partner-offer change sound, armed only by an explicit review or locked sale; plays at most once until re-reviewed.
 - Five per-character visual styles, including Classic WoW dialog art and Class colored.
 - Add bag items directly to the guided terms draft, one unit per drop; explicit clear, quantity edits and Apply terms.

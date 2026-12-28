@@ -70,7 +70,7 @@ local function close(cancelled)
     G.visible(false)
     G.refreshLedger()
     say("#"..row.id.." "..row.status.." - "..row.warning..
-        ". Open ETG > History to review this record.")
+        ". ETG > Advanced > History to review.")
 end
 
 local function event(_, name, arg, arg2)
@@ -153,11 +153,12 @@ local function run(input)
     assert(db)
     local cmd, rest = input:match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" then
-        G.openLedger()
+        G.openBasic()
+    elseif cmd == "help" then
         say("Use /etg sale GIVE GET [payGold receiveGold] or /etg craft MATERIALS PRODUCT [payGold]")
         say("Items: 123x2,456x1 or - for none. /etg lock, gift, reset, show, due, deliver ID")
-        say("/etg history [search], report ID, confirm ID, cancel ID, clear YES")
-    elseif cmd == "panel" then
+        say("/etg panel or /etg ledger: advanced; /etg history [search], report ID, confirm ID, cancel ID, clear YES")
+    elseif cmd == "panel" or cmd == "ledger" then
         G.openLedger()
     elseif cmd == "history" then
         local found = false

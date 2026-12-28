@@ -8,14 +8,16 @@ Extract the beta ZIP into `Interface/AddOns/` so the folder is `Interface/AddOns
 
 ## Review a trade
 
-Click the round **EasyTradeGuard coin icon** on the minimap to open or close the local ledger at any time. Left-drag to reposition it; the angle is saved per character. If your UI hides minimap buttons, use `/etg` or `/etg panel`. The review panel automatically docks beside the visible trade window, follows it when moved, and chooses another side if screen space is limited. Drag the review panel to detach for that trade; click **Dock** to reattach. A new trade resets docking. If a replacement UI hides the original trade frame, **Show trade** or `/etg show` opens a detached fallback. **Give** and **Get** show six slots each with actual names, icons, quality colors, quantities and tooltips when available. Missing or restricted links show `?` and an item-ID fallback. Red incoming rows and a short change list show differences from the first nonempty partner offer or your last review. Click **Review** to reset the comparison after inspecting the current offer. Lock sale also resets the baseline. This does not accept or block any trade.
+Click the round **EasyTradeGuard coin icon** on the minimap to open or close the compact settings panel. Left-drag to reposition it; the angle is saved per character. If your UI hides minimap buttons, use `/etg`. The basic panel offers Style, Sound, Show current trade and **Advanced / ledger**; ordinary trades do not need the ledger. The review panel automatically docks beside the visible trade window, follows it when moved, and chooses another side if screen space is limited. Drag the review panel to detach for that trade; click **Dock** to reattach. A new trade resets docking. If a replacement UI hides the original trade frame, **Show current trade** or `/etg show` opens a detached fallback. **Give** and **Get** show six slots each with actual names, icons, quality colors, quantities and tooltips when available. Missing or restricted links show `?` and an item-ID fallback. Red incoming rows and a short change list show differences from the first nonempty partner offer or your last review. Click **Review** to reset the comparison after inspecting the current offer. Lock sale also resets the baseline. This does not accept or block any trade.
 
 - **Lock sale** compares subsequent offers with the current totals.
 - **Mark gift** deliberately marks an outgoing-only offer.
-- **Sale terms** opens a guided form for items given, items expected, gold paid and gold received.
+- **Reset plan** removes the current plan; the regular review panel remains focused on items, gold and changes.
+- **Advanced** opens the local ledger with Sale terms, Craft agreement, History and Outstanding. The **Basic** button returns to the compact settings panel.
+- **Sale terms** in Advanced opens a guided form for items given, items expected, gold paid and gold received.
 - **Craft agreement** opens a guided form for materials, the single product promised and any fee paid now. The product is owed later, not in the current trade.
 - Enter base IDs or pasted item links in the item fields, optionally followed by `x` and a quantity; comma-separate multiple items. A bare ID means one item. Leave an item field blank for no items. Gold accepts up to four decimal places. Invalid terms are rejected without changing the existing plan.
-- **Reset plan** removes the current plan; **History / due** opens the ledger. **Show trade** in the ledger reopens the active review panel.
+- **Show trade** in Advanced reopens the active review panel. Sale terms and Craft agreement are available during an active trade only.
 
 In Sale terms or Craft agreement, enter valid terms, type a template name and click **Save template**. Templates are stored per character and separated by agreement type (30 each); saving an existing name replaces it. Use **Next saved** to cycle names, **Load template** to fill the draft, then review and explicitly select **Apply terms**. Delete template only removes the saved terms. Neither template loading nor saving applies a plan or changes the actual trade.
 
@@ -23,13 +25,13 @@ Neither panel nor any button changes the Blizzard trade. Stop to inspect one-way
 
 ### Appearance and optional sound
 
-Open the ledger using the minimap or `/etg`. Cycle **Style** through Dark teal,
+Open the compact settings panel using the minimap or `/etg`. Cycle **Style** through Dark teal,
 Classic gold, High contrast, Classic WoW and Class colored. The chosen style
 is saved per character and applies to the trade, terms and ledger panels.
 Class colored uses the player's class color when it is available; Classic
 WoW uses Blizzard's built-in dialog artwork.
 
-**Sound: off** is the default. Enable it from the ledger, then click
+**Sound: off** is the default. Enable it from the settings panel, then click
 **Review** (or **Lock sale**) on a readable offer. A single native warning
 sound can play when the observed partner offer subsequently changes. It
 does not repeat until you explicitly review again, and it does not play
@@ -49,18 +51,18 @@ and **Clear get** only edit the local draft. Review the counts and select
 
 ## After closing
 
-Accepting or closing a trade alone leaves the outcome **uncertain**. A normal sale or gift can become `game-confirmed` only after a fully readable, unchanged offer accepted by both parties and the exact localized game completion message and matching `GetGameMessageInfo` string identifier `ERR_TRADE_COMPLETE` during or immediately after closing. Craft handovers and deliveries always require explicit verification; the game message is recorded only as supporting evidence. Missing links, changes, cancellation, or ambiguous events remain uncertain. Open **History**, search by partner, status, item ID or record number and click a row to inspect the full details. Check your inventory, money and the last observed terms.
+Accepting or closing a trade alone leaves the outcome **uncertain**. A normal sale or gift can become `game-confirmed` only after a fully readable, unchanged offer accepted by both parties and the exact localized game completion message and matching `GetGameMessageInfo` string identifier `ERR_TRADE_COMPLETE` during or immediately after closing. Craft handovers and deliveries always require explicit verification; the game message is recorded only as supporting evidence. Missing links, changes, cancellation, or ambiguous events remain uncertain. Open **Advanced / ledger > History**, search by partner, status, item ID or record number and click a row to inspect the full details. Check your inventory, money and the last observed terms.
 
 - **Confirm record** then **I verified - apply** explicitly records a completed trade. Unknown, empty and unmatched offers cannot be confirmed.
 - **Cancel record** then **I verified - apply** marks an uncertain trade that did not complete as cancelled. Leave ambiguous records unresolved.
 - **Copy report** opens a local selection for Ctrl+C; Escape closes it. Nothing is transmitted.
-- History keeps the last 100 sessions per character. Outstanding crafting agreements persist separately. New records include the handover date and age, not a promised deadline; a legacy record shows a date if still recorded, otherwise unknown. The panel quietly indicates the number of open agreements with the exact current partner, without chat messages, auto-selection or auto-trading.
+- History keeps the last 100 sessions per character. Outstanding crafting agreements persist separately. New records include the handover date and age, not a promised deadline; a legacy record shows a date if still recorded, otherwise unknown. The panel quietly indicates the number of open agreements with the exact current partner, without chat messages, auto-selection or auto-trading. Click **View due** beside that notice to open Outstanding filtered to the exact partner; the notice remains visible in the ordinary review panel even when Advanced is closed.
 
 A confirmed crafting handover opens an agreement. Select **Outstanding** in the ledger to see what is owed, the partner and the original materials/fee. Combine the partner filter (partial name, `=Name-Realm` for exact name, or `#ID`), product ID/name and age filter (any, under 24 hours, at least 24 hours, at least 7 days, unknown). Product names depend on the client's readable item cache; use the ID if the name is unavailable. Select an open order to save or clear a private plain-text note of up to 240 bytes. Notes remain local to the outstanding agreement, survive reload and partial delivery, and are not included in copied reports or used in the balance/verification rules. During a return trade with that partner, choose the agreement and click **Plan (partial) delivery**. Receive only the product, up to the outstanding amount, without gold or outgoing items. Check receipt and confirm the **new** trade record. Partial returns reduce the balance. Full returns close it.
 
 ## Power-user commands
 
-`/etg` or `/etg panel` opens the ledger; existing commands remain available.
+`/etg` opens the compact settings panel. `/etg panel` and `/etg ledger` explicitly open Advanced. Use `/etg help` for the command list. Existing commands remain available.
 
 - `/etg sale 123x4 - 0 2.5` expects four items given and 2.5 gold received.
 - `/etg craft 123x4,456x2 789x3 1` expects those materials and one gold now, with three units of 789 owed later.
@@ -77,10 +79,10 @@ Run `luac5.1 -p *.lua tests/*.lua` and `lua5.1 tests/run.lua` from this folder. 
 
 For live testing, use two players and low-value items in Forever.
 
-1. Check the minimap icon (click, tooltip, drag and position after reload), panel docking, drag/detach, Dock, movement of the trade window, close and reopen with Show trade. Check both name/realm and both money fields as they change. Verify empty slots and split stacks.
+1. Check that the minimap click and `/etg` open the compact settings panel, not the ledger. Open Advanced and return with Basic; verify direct `/etg panel` and `/etg ledger`. Check the minimap tooltip, drag and position after reload, panel docking, drag/detach, Dock, movement of the trade window, close and reopen with Show current trade. Check both name/realm and both money fields as they change. Verify empty slots and split stacks.
 2. Lock a sale, change each item, quantity and gold separately. Check warnings before Trade. Mark a gift and then modify it.
 3. Cancel after acceptance and reopen. Verify no agreement, no stale intent and no duplicate record. Check enchant slot handling and Lua/taint errors.
-4. Use the guided Craft agreement form (including a pasted link and invalid quantity), complete a cheap handover, verify inventory and use the explicit two-step confirmation. Reload and verify the balance. Return the product in two trades, confirming each. Check the remaining amount after each step.
+4. From Advanced, use the guided Craft agreement form (including a pasted link and invalid quantity), complete a cheap handover, verify inventory and use the explicit two-step confirmation. Reload and verify the balance. Confirm the basic trade panel displays View due for the exact partner; click it and verify the filtered ledger. Return the product in two trades, confirming each. Check the remaining amount after each step.
 5. Search and page through history, copy a report, cancel a disposable uncertain record, and clear disposable test history only with the explicit slash command. Verify normal Blizzard trading remains unaffected.
 6. Cycle all five styles and reload; check trade panel docking, terms and ledger with standard UI and ElvUI. Enable sound, review and change the partner's offer; listen once, re-review, and verify that repeated events or your own changes remain quiet.
 7. Drag a bag item into each terms field, adjust the quantity, clear a draft and add a different product; verify the actual trade never changes and the draft requires Apply. Filter outstanding orders by partial/exact partner, product ID, cached name and age. Save and clear a private note, reload, and confirm the note is omitted from exported reports and balances remain unchanged.

@@ -231,9 +231,9 @@ for _,key in ipairs({"give","take"}) do
 end
 local changeText=label(frame,14,257,362); changeText:SetHeight(52); color(changeText,red)
 local details=label(frame,14,308,362); details:SetHeight(40)
-local dueNotice=label(frame,14,350,362); color(dueNotice,teal); frame.dueNotice=dueNotice
+local dueNotice=label(frame,14,350,268); color(dueNotice,teal); frame.dueNotice=dueNotice
 local feedback=label(frame,14,368,362); color(feedback,orange)
-local form, ledger
+local form, ledger, basic
 local function perform(command)
     local ok=G.command(command)
     feedback:SetText(ok and "" or "Cannot apply: review the current offer and partner.")
@@ -244,10 +244,15 @@ button(frame,247,8,48,"Review",function() perform("review") end)
 button(frame,354,8,26,"X",function() G.visible(false) end)
 button(frame,12,393,116,"Lock sale",function() perform("lock") end)
 button(frame,137,393,116,"Mark gift",function() perform("gift") end)
-button(frame,262,393,116,"Sale terms",function() G.openTerms("sale") end)
-button(frame,12,422,116,"Craft agreement",function() G.openTerms("craft") end)
-button(frame,137,422,116,"History / due",function() G.openLedger() end)
-button(frame,262,422,116,"Reset plan",function() perform("reset") end)
+button(frame,262,393,116,"Reset plan",function() perform("reset") end)
+button(frame,12,422,366,"Advanced",function() G.openLedger() end)
+local dueLink=button(frame,284,344,94,"View due",function()
+    local _,t=G.data()
+    if t and t.offer and not t.restricted then
+        G.openLedger("due","="..t.offer.who)
+    end
+end)
+dueLink:Hide()
 
 function G.draw(t)
     local o,p=t.offer,t.plan
@@ -277,9 +282,11 @@ function G.draw(t)
     changeText:SetText(#changes>0 and table.concat(lines,"\n") or "Review partner offer before accepting; ? means unverified variant.")
     details:SetText(p and ("PLAN: "..p.mode..(p.product and (" / product due: "..p.product.."x"..p.count) or "")) or "No plan locked. Review captures current partner offer.")
     local dueCount=(o and not t.restricted) and G.countOutstanding(G.data(),o.who) or 0
-    dueNotice:SetText(dueCount>0 and (dueCount.." outstanding agreement(s) with this partner — see History / due.") or "")
+    dueNotice:SetText(dueCount>0 and (dueCount.." outstanding agreement(s) with this partner.") or "")
+    if dueCount>0 then dueLink:Show() else dueLink:Hide() end
 end
 function G.visible(show,allowFallback)
+    if show and not requested and basic then basic:Hide() end
     requested=show
     if show then
         ticker:Show()
@@ -386,12 +393,48 @@ function G.openTerms(kind)
     give:SetText(""); take:SetText(""); paid:SetText("0"); received:SetText("0"); templateName:SetText("")
     if kind=="craft" then received:Hide(); receiveName:Hide() else received:Show(); receiveName:Show() end
     errorLabel:SetText("")
+    if ledger then ledger:Hide() end
+    if basic then basic:Hide() end
     form:Show()
+end
+
+-- Normal entry points open only a small settings/info panel. History,
+-- order management and terms remain available by explicit navigation.
+basic=panel(370,198,"CENTER",0,0,"EasyTradeGuardBasic")
+local basicTitle=label(basic,14,12,318,"GameFontNormalLarge"); color(basicTitle,teal)
+basicTitle:SetText("EasyTradeGuard")
+button(basic,334,8,26,"X",function() hide(basic) end)
+local basicInfo=label(basic,14,42,342); basicInfo:SetHeight(49)
+basicInfo:SetText("Review items and gold in the panel beside the trade window. Nothing is accepted or changed automatically.")
+local styleChoice,soundChoice
+styleChoice=button(basic,14,95,170,"Style: Dark teal",function()
+    local db,active=G.data(); if not db then return end
+    db.theme=nextTheme[db.theme] or "teal"; applyTheme(db.theme)
+    styleChoice:SetText("Style: "..themeNames[db.theme])
+    if active then G.draw(active) end
+end)
+soundChoice=button(basic,190,95,166,"Sound: off",function()
+    local db=G.data(); if not db then return end
+    G.setChangeSound(not db.changeSound)
+    soundChoice:SetText(db.changeSound and "Sound: on" or "Sound: off")
+end)
+local showTrade=button(basic,14,125,170,"Show current trade",function()
+    if perform("show") then hide(basic) end
+end)
+button(basic,190,125,166,"Advanced / ledger",function() G.openLedger() end)
+local basicHint=label(basic,14,161,342); color(basicHint,muted)
+basicHint:SetText("Advanced: trade history, sale terms and crafting orders.")
+function G.openBasic()
+    if ledger then ledger:Hide() end
+    basic:Show()
+    local _,active=G.data()
+    enabled(showTrade,active~=nil)
 end
 
 ledger=panel(650,535,"CENTER",0,0,"EasyTradeGuardLedger")
 local ledgerTitle=label(ledger,14,12,335,"GameFontNormalLarge"); color(ledgerTitle,teal)
 ledgerTitle:SetText("EasyTradeGuard / Local ledger")
+button(ledger,500,8,108,"Basic",function() G.openBasic() end)
 button(ledger,614,8,26,"X",function() hide(ledger) end)
 local tab, page, chosen, armed = "history",1,nil,nil
 local search=field(ledger,20,79,310)
@@ -401,7 +444,7 @@ local itemFilter=field(ledger,345,79,150)
 local ageLabels={all="Any age",recent="< 24 hours",day="24h or older",week="7d or older",unknown="Unknown age"}
 local ageNext={all="recent",recent="day",day="week",week="unknown",unknown="all"}
 local age="all"
-local ageButton, styleChoice, soundChoice
+local ageButton
 local rows={}
 local count=label(ledger,14,111,420); color(count,muted)
 local selection=label(ledger,14,296,622); selection:SetHeight(86)
@@ -416,23 +459,14 @@ local function switch(which)
     tab=which; page=1; resetSelection(); age="all"
     search:SetText(""); itemFilter:SetText(""); G.refreshLedger()
 end
-styleChoice=button(ledger,350,8,158,"Style: Dark teal",function()
-    local db=G.data(); if not db then return end
-    db.theme=nextTheme[db.theme] or "teal"; applyTheme(db.theme)
-    styleChoice:SetText("Style: "..themeNames[db.theme])
-    if select(2,G.data()) then G.draw(select(2,G.data())) end
-end)
-soundChoice=button(ledger,511,8,99,"Sound: off",function()
-    local db=G.data(); if not db then return end
-    G.setChangeSound(not db.changeSound)
-    soundChoice:SetText(db.changeSound and "Sound: on" or "Sound: off")
-end)
 ageButton=button(ledger,506,79,130,"Any age",function()
     age=ageNext[age] or "all"; page=1; resetSelection(); G.refreshLedger()
 end)
 button(ledger,14,30,120,"History",function() switch("history") end)
 button(ledger,142,30,120,"Outstanding",function() switch("due") end)
 local reopen=button(ledger,270,30,120,"Show trade",function() if perform("show") then hide(ledger) end end)
+local saleTerms=button(ledger,398,30,112,"Sale terms",function() G.openTerms("sale") end)
+local craftTerms=button(ledger,518,30,118,"Craft agreement",function() G.openTerms("craft") end)
 button(ledger,438,110,92,"Previous",function() if page>1 then page=page-1; resetSelection(); G.refreshLedger() end end)
 button(ledger,539,110,97,"Next",function() page=page+1; resetSelection(); G.refreshLedger() end)
 for i=1,6 do
@@ -497,10 +531,12 @@ local function shown(o, visible)
 end
 
 function G.refreshLedger()
-    if not ledger:IsShown() then return end
     local db,active=G.data()
     if not db then return end
+    enabled(showTrade,active~=nil)
+    if not ledger:IsShown() then return end
     enabled(reopen,active~=nil)
+    enabled(saleTerms,active~=nil); enabled(craftTerms,active~=nil)
     local entries={}
     local query=(search:GetText() or ""):lower()
     local dueTab=tab=="due"
@@ -552,9 +588,14 @@ function G.refreshLedger()
     elseif tab=="due" then instruction:SetText("During a trade with the same partner, plan its full or partial return. Confirm the new trade record after receipt.")
     else instruction:SetText("Acceptance or closure alone is not proof of completion. Uncertain records remain unresolved until you verify.") end
 end
-function G.openLedger()
+function G.openLedger(which,partner)
+    basic:Hide()
     resetSelection()
     ledger:Show()
+    if which then
+        switch(which)
+        if partner then search:SetText(partner) end
+    end
     G.refreshLedger()
 end
 -- Named addon-owned minimap button, with no external library dependency.
@@ -637,13 +678,15 @@ function G.ready()
         end)
         launcher:SetScript("OnClick",function(self)
             if self.dragged then self.dragged=false; return end
-            if ledger:IsShown() then hide(ledger) else G.openLedger() end
+            if ledger:IsShown() then hide(ledger)
+            elseif basic:IsShown() then hide(basic)
+            else G.openBasic() end
         end)
         launcher:SetScript("OnEnter",function(self)
             if not GameTooltip then return end
             GameTooltip:SetOwner(self,"ANCHOR_LEFT")
             GameTooltip:AddLine("EasyTradeGuard",1,.82,0)
-            GameTooltip:AddLine("Left-click: trade history and agreements",1,1,1)
+            GameTooltip:AddLine("Left-click: settings / advanced trade ledger",1,1,1)
             GameTooltip:AddLine("Left-drag: move minimap icon",.7,.8,.8)
             GameTooltip:Show()
         end)
