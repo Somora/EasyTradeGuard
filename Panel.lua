@@ -1,7 +1,82 @@
 local _, G = ...
 -- All controls are addon-owned. No secure/protected trade button is touched.
-local teal, muted, orange = {.25,.85,.77}, {.72,.76,.80}, {1,.62,.32}
-local function color(f, c) f:SetTextColor(unpack(c)) end
+local teal, muted, orange, text = {}, {}, {}, {}
+local themeNames={teal="Dark teal",classic="Classic gold",contrast="High contrast",wow="Classic WoW",class="Class colored"}
+local nextTheme={teal="classic",classic="contrast",contrast="wow",wow="class",class="teal"}
+local palettes={
+    teal={bg={.075,.085,.10,1},edge={.25,.29,.31,1},accent={.25,.85,.77},muted={.68,.73,.76},warning={1,.72,.40},text={.94,.96,.96}},
+    classic={bg={.12,.09,.06,1},edge={.56,.37,.12,1},accent={1,.78,.35},muted={.85,.75,.59},warning={1,.52,.27},text={1,.93,.76}},
+    contrast={bg={.015,.025,.045,1},edge={.44,.63,.82,1},accent={.51,.83,1},muted={.82,.91,1},warning={1,.86,.35},text={1,1,1}},
+    wow={bg={.075,.055,.035,1},edge={.48,.32,.16,1},accent={1,.82,.28},muted={.80,.75,.65},warning={1,.70,.32},text={1,.96,.84}},
+}
+local flatBackdrop={bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1}
+local wowBackdrop={bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=18,
+    insets={left=5,right=5,top=5,bottom=5}}
+local themedPanels, themedText, themedButtons = {}, {}, {}
+local theme, palette = "teal", palettes.teal
+local function readable(v)
+    return (not issecretvalue or not issecretvalue(v)) and (not canaccessvalue or canaccessvalue(v))
+end
+local function component(v)
+    return readable(v) and type(v)=="number" and v>=0 and v<=1
+end
+local function classPalette()
+    if type(UnitClass)~="function" then return palettes.teal end
+    local ok,_,class=pcall(UnitClass,"player")
+    if not ok or not readable(class) or type(class)~="string" then return palettes.teal end
+    local c
+    if C_ClassColor and type(C_ClassColor.GetClassColor)=="function" then
+        local got,v=pcall(C_ClassColor.GetClassColor,class)
+        if got and readable(v) and type(v)=="table" then c=v end
+    end
+    if not c and type(RAID_CLASS_COLORS)=="table" then c=RAID_CLASS_COLORS[class] end
+    if not readable(c) or type(c)~="table" or not component(c.r) or not component(c.g) or not component(c.b) then return palettes.teal end
+    local function tint(base,strength)
+        return {base+c.r*strength,base+c.g*strength,base+c.b*strength,1}
+    end
+    return {bg=tint(.035,.085),edge=tint(.16,.58),accent=tint(.54,.46),
+        muted=tint(.72,.15),warning={1,.79,.43},text={.97,.97,.97}}
+end
+local function colorValue(c)
+    if c==teal then return palette.accent elseif c==muted then return palette.muted
+    elseif c==orange then return palette.warning elseif c==text then return palette.text end
+    return c
+end
+local function color(f,c)
+    themedText[f]=c
+    f:SetTextColor(unpack(colorValue(c)))
+end
+local function stylePanel(f)
+    f:SetBackdrop(theme=="wow" and wowBackdrop or flatBackdrop)
+    if theme=="wow" then
+        f:SetBackdropColor(1,1,1,1); f:SetBackdropBorderColor(1,.89,.65,1)
+    else
+        f:SetBackdropColor(unpack(palette.bg)); f:SetBackdropBorderColor(unpack(palette.edge))
+    end
+end
+local function styleButton(b)
+    -- Native template stays intact; tint its own regions, not any host UI.
+    local r,g,blue=unpack(theme=="wow" and {1,1,1} or palette.accent)
+    for _,key in ipairs({"Left","Middle","Right"}) do
+        local region=b[key]
+        if type(region)=="table" and type(region.SetVertexColor)=="function" then
+            region:SetVertexColor(r,g,blue)
+        end
+    end
+    local normal=b.GetNormalTexture and b:GetNormalTexture()
+    if normal and type(normal.SetVertexColor)=="function" then normal:SetVertexColor(r,g,blue) end
+    local font=b.GetFontString and b:GetFontString()
+    if font and type(font.SetTextColor)=="function" and theme~="wow" then font:SetTextColor(unpack(palette.text))
+    elseif font and type(font.SetTextColor)=="function" then font:SetTextColor(1,.82,0) end
+end
+local function applyTheme(key)
+    theme=themeNames[key] and key or "teal"
+    palette=theme=="class" and classPalette() or palettes[theme]
+    for _,f in ipairs(themedPanels) do stylePanel(f) end
+    for f,c in pairs(themedText) do f:SetTextColor(unpack(colorValue(c))) end
+    for _,b in ipairs(themedButtons) do styleButton(b) end
+end
 local function number(v)
     return (not issecretvalue or not issecretvalue(v))
         and (not canaccessvalue or canaccessvalue(v))
@@ -12,10 +87,8 @@ local function panel(w,h,point,x,y,name)
     f:SetSize(w,h)
     f:SetPoint(point, UIParent, point, x,y)
     f:SetFrameStrata("DIALOG")
-    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",
-        edgeFile="Interface\\Buttons\\WHITE8X8", edgeSize=1})
-    f:SetBackdropColor(.075,.085,.10,.97)
-    f:SetBackdropBorderColor(.19,.35,.36,1)
+    themedPanels[#themedPanels+1]=f
+    stylePanel(f)
     f:SetMovable(true)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
@@ -31,6 +104,7 @@ local function label(f,x,y,w,font)
     l:SetWidth(w)
     l:SetJustifyH("LEFT")
     l:SetJustifyV("TOP")
+    color(l,text)
     return l
 end
 local function button(f,x,y,w,text,action)
@@ -39,6 +113,8 @@ local function button(f,x,y,w,text,action)
     b:SetPoint("TOPLEFT",x,-y)
     b:SetText(text)
     b:SetScript("OnClick",action)
+    themedButtons[#themedButtons+1]=b
+    styleButton(b)
     return b
 end
 local function field(f,x,y,w)
@@ -228,10 +304,10 @@ end
 
 form=panel(370,421,"CENTER",0,20)
 local formTitle=label(form,14,12,320,"GameFontNormalLarge"); color(formTitle,teal)
-local tip=label(form,14,42,342); tip:SetText("Use IDs or pasted item links. Add x quantity (e.g. 123x4); separate items with commas.")
-local giveName=label(form,14,95,342)
+local tip=label(form,14,42,342); tip:SetText("Drop bag items into item fields (adds 1), or paste links/IDs. Edit x quantity; comma-separate items.")
+local giveName=label(form,14,95,248)
 local give=field(form,20,114,332)
-local takeName=label(form,14,147,342)
+local takeName=label(form,14,147,248)
 local take=field(form,20,166,332)
 local paidName=label(form,14,198,150); paidName:SetText("Gold you pay")
 local paid=field(form,20,217,154)
@@ -239,6 +315,26 @@ local receiveName=label(form,194,198,155); receiveName:SetText("Gold you receive
 local received=field(form,200,217,152)
 local errorLabel=label(form,14,249,342); color(errorLabel,orange)
 local mode
+local function dropItem(field, kind, fromClick)
+    if fromClick then
+        if type(GetCursorInfo)~="function" then return end
+        local ok,cursorType=pcall(GetCursorInfo)
+        if not ok or not readable(cursorType) or cursorType~="item" then return end
+    end
+    local draft=G.dropDraftItem(mode,kind,field:GetText())
+    if draft then
+        field:SetText(draft)
+        errorLabel:SetText("Item added to draft (1). Edit quantity; Apply terms when ready.")
+    else
+        errorLabel:SetText("Cannot add. Check item and draft; clear a different crafting product first.")
+    end
+end
+give:SetScript("OnReceiveDrag",function(self) dropItem(self,"give") end)
+take:SetScript("OnReceiveDrag",function(self) dropItem(self,"take") end)
+give:SetScript("OnMouseUp",function(self) dropItem(self,"give",true) end)
+take:SetScript("OnMouseUp",function(self) dropItem(self,"take",true) end)
+button(form,280,91,72,"Clear give",function() give:SetText(""); errorLabel:SetText("Give draft cleared. Terms unchanged.") end)
+button(form,280,143,72,"Clear get",function() take:SetText(""); errorLabel:SetText("Get draft cleared. Terms unchanged.") end)
 local templateLabel=label(form,14,328,342)
 templateLabel:SetText("Template name (saved locally; pick or type a name)")
 local templateName=field(form,20,348,244)
@@ -293,28 +389,63 @@ function G.openTerms(kind)
     form:Show()
 end
 
-ledger=panel(570,450,"CENTER",0,0)
-local ledgerTitle=label(ledger,14,12,500,"GameFontNormalLarge"); color(ledgerTitle,teal)
+ledger=panel(650,535,"CENTER",0,0,"EasyTradeGuardLedger")
+local ledgerTitle=label(ledger,14,12,335,"GameFontNormalLarge"); color(ledgerTitle,teal)
 ledgerTitle:SetText("EasyTradeGuard / Local ledger")
-button(ledger,534,8,26,"X",function() hide(ledger) end)
+button(ledger,614,8,26,"X",function() hide(ledger) end)
 local tab, page, chosen, armed = "history",1,nil,nil
-local search=field(ledger,20,74,330)
-local searchLabel=label(ledger,14,57,540); searchLabel:SetText("Search by partner, status, item ID or record number")
+local search=field(ledger,20,79,310)
+local searchLabel=label(ledger,14,62,320); searchLabel:SetText("Search partner, status, item ID or record number")
+local itemFilterLabel=label(ledger,340,62,152); itemFilterLabel:SetText("Product ID / name")
+local itemFilter=field(ledger,345,79,150)
+local ageLabels={all="Any age",recent="< 24 hours",day="24h or older",week="7d or older",unknown="Unknown age"}
+local ageNext={all="recent",recent="day",day="week",week="unknown",unknown="all"}
+local age="all"
+local ageButton, styleChoice, soundChoice
 local rows={}
-local count=label(ledger,14,106,540); color(count,muted)
-local selection=label(ledger,14,282,540); selection:SetHeight(94)
-local instruction=label(ledger,14,374,540); color(instruction,orange); instruction:SetHeight(38)
+local count=label(ledger,14,111,420); color(count,muted)
+local selection=label(ledger,14,296,622); selection:SetHeight(86)
+local instruction=label(ledger,14,384,622); color(instruction,orange); instruction:SetHeight(38)
+local noteLabel=label(ledger,14,426,622)
+noteLabel:SetText("Private note (optional; not included in copied reports)")
+local note=field(ledger,20,446,398); note:SetMaxLetters(240)
+local noteSave, noteClear, noteStatus
 local copyButton, confirmButton, cancelButton, deliveryButton, verifyButton
-local function resetSelection() chosen=nil; armed=nil end
-local function switch(which) tab=which; page=1; resetSelection(); search:SetText(""); G.refreshLedger() end
+local function resetSelection() chosen=nil; armed=nil; note:SetText("") end
+local function switch(which)
+    tab=which; page=1; resetSelection(); age="all"
+    search:SetText(""); itemFilter:SetText(""); G.refreshLedger()
+end
+styleChoice=button(ledger,350,8,158,"Style: Dark teal",function()
+    local db=G.data(); if not db then return end
+    db.theme=nextTheme[db.theme] or "teal"; applyTheme(db.theme)
+    styleChoice:SetText("Style: "..themeNames[db.theme])
+    if select(2,G.data()) then G.draw(select(2,G.data())) end
+end)
+soundChoice=button(ledger,511,8,99,"Sound: off",function()
+    local db=G.data(); if not db then return end
+    G.setChangeSound(not db.changeSound)
+    soundChoice:SetText(db.changeSound and "Sound: on" or "Sound: off")
+end)
+ageButton=button(ledger,506,79,130,"Any age",function()
+    age=ageNext[age] or "all"; page=1; resetSelection(); G.refreshLedger()
+end)
 button(ledger,14,30,120,"History",function() switch("history") end)
 button(ledger,142,30,120,"Outstanding",function() switch("due") end)
 local reopen=button(ledger,270,30,120,"Show trade",function() if perform("show") then hide(ledger) end end)
-button(ledger,365,74,86,"Previous",function() if page>1 then page=page-1; resetSelection(); G.refreshLedger() end end)
-button(ledger,461,74,95,"Next",function() page=page+1; resetSelection(); G.refreshLedger() end)
+button(ledger,438,110,92,"Previous",function() if page>1 then page=page-1; resetSelection(); G.refreshLedger() end end)
+button(ledger,539,110,97,"Next",function() page=page+1; resetSelection(); G.refreshLedger() end)
 for i=1,6 do
-    local b=button(ledger,14,126+(i-1)*25,542,"",function() end)
-    b:SetScript("OnClick",function() chosen=b.recordID; armed=nil; G.refreshLedger() end)
+    local b=button(ledger,14,140+(i-1)*25,622,"",function() end)
+    b:SetScript("OnClick",function()
+        chosen=b.recordID; armed=nil; note:SetText(""); noteStatus:SetText("")
+        local db=G.data()
+        local d=tab=="due" and db and db.due[chosen]
+        if d and type(d.note)=="string" then note:SetText(d.note) end
+        G.refreshLedger()
+    end)
+    local font=b.GetFontString and b:GetFontString()
+    if font and type(font.SetMaxLines)=="function" then font:SetMaxLines(1) end
     rows[i]=b
 end
 local function findRecord(db,id)
@@ -325,19 +456,19 @@ local function arm(action)
     armed=action
     G.refreshLedger()
 end
-copyButton=button(ledger,14,417,98,"Copy report",function()
+copyButton=button(ledger,14,502,98,"Copy report",function()
     local db=G.data(); local r=chosen and db and findRecord(db,chosen)
     if r then
         G.export(tab=="due" and G.dueReport(chosen,r)
             or G.report(r))
     end
 end)
-confirmButton=button(ledger,118,417,104,"Confirm record",function() arm("confirm") end)
-cancelButton=button(ledger,228,417,104,"Cancel record",function() arm("cancel") end)
-deliveryButton=button(ledger,118,417,214,"Plan (partial) delivery",function()
+confirmButton=button(ledger,118,502,104,"Confirm record",function() arm("confirm") end)
+cancelButton=button(ledger,228,502,104,"Cancel record",function() arm("cancel") end)
+deliveryButton=button(ledger,118,502,214,"Plan (partial) delivery",function()
     if chosen and perform("deliver "..chosen) then hide(ledger) end
 end)
-verifyButton=button(ledger,340,417,216,"I verified - apply",function()
+verifyButton=button(ledger,340,502,296,"I verified - apply",function()
     local db,active=G.data()
     local r=chosen and db and findRecord(db,chosen)
     local action=armed
@@ -348,7 +479,22 @@ verifyButton=button(ledger,340,417,216,"I verified - apply",function()
     end
     G.refreshLedger()
 end)
-search:SetScript("OnTextChanged",function() page=1; resetSelection(); G.refreshLedger() end)
+noteStatus=label(ledger,14,474,620); color(noteStatus,orange)
+local function saveNote(value)
+    local db=G.data()
+    if not db or tab~="due" or not chosen or not db.due[chosen] then return end
+    local ok=pcall(G.saveDueNote,db,chosen,value)
+    if ok then note:SetText(db.due[chosen].note or "") end
+    noteStatus:SetText(ok and "Private note saved." or "Invalid note. Use plain text, up to 240 bytes.")
+end
+noteSave=button(ledger,428,446,99,"Save note",function() saveNote(note:GetText()) end)
+noteClear=button(ledger,535,446,101,"Clear note",function() saveNote("") end)
+search:SetScript("OnTextChanged",function() page=1; resetSelection(); noteStatus:SetText(""); G.refreshLedger() end)
+itemFilter:SetScript("OnTextChanged",function() page=1; resetSelection(); noteStatus:SetText(""); G.refreshLedger() end)
+
+local function shown(o, visible)
+    if visible then o:Show() else o:Hide() end
+end
 
 function G.refreshLedger()
     if not ledger:IsShown() then return end
@@ -357,6 +503,11 @@ function G.refreshLedger()
     enabled(reopen,active~=nil)
     local entries={}
     local query=(search:GetText() or ""):lower()
+    local dueTab=tab=="due"
+    searchLabel:SetText(dueTab and "Partner (prefix = for exact Name-Realm) or #ID" or
+        "Search partner, status, item ID or record number")
+    shown(itemFilterLabel,dueTab); shown(itemFilter,dueTab); shown(ageButton,dueTab)
+    ageButton:SetText(ageLabels[age])
     if tab=="history" then
         for _,r in ipairs(db.history) do
             if G.report(r):lower():find(query,1,true) then
@@ -365,8 +516,9 @@ function G.refreshLedger()
         end
     else
         for id,d in pairs(db.due) do
-            local line="#"..id.."  "..d.who.." owes "..d.product.."x"..d.count.."  |  "..G.dueAge(d)
-            if (line.." "..G.dueReport(id,d)):lower():find(query,1,true) then entries[#entries+1]={id=id,text=line} end
+            local product=G.itemName(d.product) or ("Item #"..d.product)
+            local line="#"..id.."  "..d.who.." owes "..product.." x"..d.count.."  |  "..G.dueAge(d)
+            if G.matchesDue(id,d,query,itemFilter:GetText() or "",age) then entries[#entries+1]={id=id,text=line} end
         end
         table.sort(entries,function(a,b) return a.id>b.id end)
     end
@@ -380,15 +532,20 @@ function G.refreshLedger()
     end
     local r=chosen and findRecord(db,chosen)
     enabled(copyButton,r~=nil)
+    local showNote=dueTab and r~=nil
+    for _,o in ipairs({noteLabel,note,noteSave,noteClear,noteStatus}) do shown(o,showNote) end
+    enabled(noteSave,showNote); enabled(noteClear,showNote)
+    if not showNote then note:SetText(""); noteStatus:SetText("") end
     local canResolve=r and not active and tab=="history" and r.status=="uncertain"
     local canDeliver=r and tab=="due" and active and active.offer and active.who==r.who
     if tab=="due" then confirmButton:Hide(); cancelButton:Hide(); deliveryButton:Show()
     else deliveryButton:Hide(); confirmButton:Show(); cancelButton:Show() end
+    shown(verifyButton,not dueTab)
     enabled(deliveryButton,canDeliver); enabled(confirmButton,canResolve and r.match); enabled(cancelButton,canResolve)
     if not canResolve then armed=nil end
     enabled(verifyButton,armed and canResolve)
     if not r then selection:SetText("Select a record for details.")
-    elseif tab=="due" then selection:SetText("#"..chosen.."  "..r.who.."\nOutstanding: "..r.product.."x"..r.count.."\nMaterials / fee: "..G.describe(r.give).."\nRecorded: "..(r.createdLabel or "unknown").." / "..G.dueAge(r))
+    elseif tab=="due" then selection:SetText("#"..chosen.."  "..r.who.."\nOutstanding: "..(G.itemName(r.product) or ("Item #"..r.product)).." (ID "..r.product..") x"..r.count.."\nMaterials / fee: "..G.describe(r.give).."\nRecorded: "..(r.createdLabel or "unknown").." / "..G.dueAge(r))
     else selection:SetText(G.report(r)) end
     if armed=="confirm" then instruction:SetText("Check inventory and money first. Apply only if this record actually completed.")
     elseif armed=="cancel" then instruction:SetText("Verify that this trade did NOT complete before marking it cancelled.")
@@ -442,6 +599,11 @@ local function dragPosition()
 end
 function G.ready()
     local db=G.data()
+    if db then
+        applyTheme(db.theme)
+        styleChoice:SetText("Style: "..themeNames[db.theme])
+        soundChoice:SetText(db.changeSound and "Sound: on" or "Sound: off")
+    end
     if not db or not Minimap or (Minimap.IsForbidden and Minimap:IsForbidden()) then return end
     if not launcher then
         launcher=CreateFrame("Button","EasyTradeGuardMinimapButton",Minimap)

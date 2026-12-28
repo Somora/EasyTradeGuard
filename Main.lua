@@ -5,14 +5,37 @@ local function say(msg)
     print("|cffffcc66EasyTradeGuard|r "..msg)
 end
 
+-- One optional audible alert per explicit review. Initial trade snapshots,
+-- unknown states and repeated events never play a sound. Re-review to arm it
+-- again; a new trade or disabled setting starts unarmed.
+local function watchReviewedOffer(t, o)
+    if not db.changeSound or not t.soundReview or t.restricted then
+        t.soundReview = nil
+        return
+    end
+    if o and G.reviewedChange(t.soundReview,o.take) then
+        t.soundReview = nil
+        local kit = SOUNDKIT and SOUNDKIT.RAID_WARNING
+        if type(PlaySound) == "function" and type(kit) == "number" then
+            pcall(PlaySound, kit, nil, true)
+        end
+    end
+end
+
+function G.setChangeSound(enabled)
+    db.changeSound = enabled == true
+    if active then active.soundReview = nil end
+end
+
 local function refresh()
     local ok, o = pcall(G.read)
     if ok and (not active.who or active.who == o.who) then
         active.who, active.offer = o.who, o
+        watchReviewedOffer(active, o)
         if not active.baseline and (next(o.take.items) or o.take.cash>0) then active.baseline=o.take end
         if active.accepted and not G.offerMatches(active.accepted,o) then active.accepted=nil; active.gameReported=nil end
     else
-        active.offer = nil; active.accepted=nil; active.gameReported=nil
+        active.offer = nil; active.accepted=nil; active.gameReported=nil; active.soundReview=nil
     end
     G.draw(active)
     G.refreshLedger()
@@ -61,6 +84,7 @@ local function event(_, name, arg, arg2)
         end
     elseif not db then return
     elseif name == "PLAYER_LOGIN" then G.ready()
+    elseif name == "GET_ITEM_INFO_RECEIVED" then G.refreshLedger()
     elseif name == "UI_INFO_MESSAGE" then
         if confirmedMessage(arg,arg2) then
             if active and active.accepted and G.offerMatches(active.accepted,active.offer) then active.gameReported=true
@@ -92,7 +116,7 @@ local function event(_, name, arg, arg2)
 end
 
 for name in ("ADDON_LOADED PLAYER_LOGIN PLAYER_LOGOUT TRADE_SHOW TRADE_CLOSED TRADE_REQUEST_CANCEL "..
-    "UI_INFO_MESSAGE TRADE_ACCEPT_UPDATE TRADE_UPDATE TRADE_PLAYER_ITEM_CHANGED TRADE_TARGET_ITEM_CHANGED "..
+    "UI_INFO_MESSAGE GET_ITEM_INFO_RECEIVED TRADE_ACCEPT_UPDATE TRADE_UPDATE TRADE_PLAYER_ITEM_CHANGED TRADE_TARGET_ITEM_CHANGED "..
     "PLAYER_TRADE_MONEY TRADE_MONEY_CHANGED TRADE_CURRENCY_CHANGED"):gmatch("%S+") do
     events:RegisterEvent(name)
 end
@@ -171,6 +195,7 @@ local function run(input)
     else
         assert(active)
         if cmd == "hide" then G.visible(false) return end
+        if cmd == "review" or cmd == "lock" or cmd == "gift" or cmd == "reset" then active.soundReview=nil end
         refresh()
         local o = active.offer
         if cmd == "sale" or cmd == "craft" then
@@ -183,12 +208,15 @@ local function run(input)
             assert(next(o.give.items) or o.give.cash > 0 or next(o.take.items) or o.take.cash > 0)
             if cmd == "gift" then assert(not next(o.take.items) and o.take.cash == 0) end
             active.baseline=o.take
+            if db.changeSound and cmd == "lock" then active.soundReview=o.take end
             active.plan = {mode=cmd == "gift" and "gift" or "sale", give=o.give, take=o.take}
         elseif cmd == "deliver" then
             local d = db.due[tonumber(rest)]
             assert(d and o and o.who == d.who)
             active.plan = {mode="delivery", ref=tonumber(rest), product=d.product, count=d.count}
-        elseif cmd == "review" then assert(o); active.baseline=o.take
+        elseif cmd == "review" then
+            assert(o); active.baseline=o.take
+            if db.changeSound and not active.restricted then active.soundReview=o.take end
         elseif cmd == "reset" then active.plan = nil; active.baseline=o and o.take
         else assert(cmd == "show") end
         G.draw(active)

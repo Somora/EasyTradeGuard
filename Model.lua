@@ -82,6 +82,23 @@ function G.delta(old,new)
     if old.cash~=new.cash then changes[#changes+1]=("Gold %.4fg -> %.4fg"):format(old.cash/10000,new.cash/10000) end
     return changes,rows
 end
+-- Audio only represents a provable observed change. Cache population or
+-- loss of an optional item hyperlink/quality alone is not a changed offer.
+function G.reviewedChange(old,new)
+    if not old or not new then return false end
+    if old.cash~=new.cash then return true end
+    for i=1,6 do
+        local a,b=(old.slots or {})[i],(new.slots or {})[i]
+        if (a and not b) or (b and not a) then return true end
+        if a and b and (a.id~=b.id or a.count~=b.count or
+            (a.link and b.link and a.link~=b.link) or
+            (a.quality and b.quality and a.quality~=b.quality)) then
+            return true
+        end
+    end
+    return false
+end
+
 function G.offerMatches(a,b)
     if not a or not b or a.who~=b.who then return false end
     for _,key in ipairs({"give","take"}) do
@@ -157,6 +174,38 @@ local function formList(text)
     local list = {}
     for _, id in ipairs(order) do list[#list+1] = id.."x"..items[id] end
     return table.concat(list, ",")
+end
+
+-- A dropped cursor item adds one unit to the draft, never to the trade.
+-- A different crafting product must be cleared explicitly first.
+function G.appendDraftItem(mode, field, text, id)
+    assert(mode == "sale" or mode == "craft")
+    assert(field == "give" or field == "take")
+    assert(integer(id, 1))
+    local current = parse(formList(text), "0")
+    if mode == "craft" and field == "take" then
+        local existing = next(current.items)
+        assert(not existing or existing == id)
+    end
+    current.items[id] = (current.items[id] or 0) + 1
+    assert(integer(current.items[id], 1))
+    local entries = {}
+    for itemID,n in pairs(current.items) do entries[#entries+1] = itemID.."x"..n end
+    assert(#entries <= 6)
+    table.sort(entries)
+    return table.concat(entries,",")
+end
+
+function G.dropDraftItem(mode, field, text)
+    if type(GetCursorInfo) ~= "function" or type(ClearCursor) ~= "function" then return nil end
+    local ok, kind, id = pcall(GetCursorInfo)
+    if not ok or not readable(kind) or kind ~= "item" or not integer(id, 1) then return nil end
+    local valid, result = pcall(G.appendDraftItem, mode, field, text, id)
+    if not valid then return nil end
+    -- Clear only a successfully validated item cursor and only after draft
+    -- validation. A failed/restricted or non-item cursor remains untouched.
+    if not pcall(ClearCursor) then return nil end
+    return result
 end
 
 function G.formPlan(mode, give, take, paid, received)
@@ -238,13 +287,65 @@ function G.now()
     end
 end
 
-function G.dueAge(d)
+function G.dueHours(d)
     local now = G.now()
-    if not now or not integer(d.createdAt, 1) or now < d.createdAt then return "age unknown" end
-    local hours = math.floor((now-d.createdAt)/3600)
+    if not now or not integer(d.createdAt, 1) or now < d.createdAt then return nil end
+    return math.floor((now-d.createdAt)/3600)
+end
+
+function G.dueAge(d)
+    local hours = G.dueHours(d)
+    if not hours then return "age unknown" end
     if hours == 0 then return "<1h old" end
     if hours < 24 then return hours.."h old" end
     return math.floor(hours/24).."d "..(hours%24) .."h old"
+end
+
+-- Use only available, readable item metadata. Names can be missing until
+-- the client caches an item; its numeric ID is always searchable.
+function G.itemName(id)
+    local fn = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if type(fn) ~= "function" or not integer(id, 1) then return nil end
+    local ok, name = pcall(fn, id)
+    if ok and readable(name) and type(name) == "string" and name ~= "" then return name end
+end
+
+function G.matchesDue(id, d, player, item, age)
+    player = player:match("^%s*(.-)%s*$"):lower()
+    item = item:match("^%s*(.-)%s*$"):lower()
+    local nameQuery = player:sub(1,1) == "=" and player:sub(2) or nil
+    if nameQuery then
+        if d.who:lower() ~= nameQuery then return false end
+    elseif player:match("^#%d+$") then
+        if tonumber(player:sub(2)) ~= id then return false end
+    elseif player ~= "" and not d.who:lower():find(player,1,true) then
+        return false
+    end
+    if item ~= "" then
+        -- Product is owed; materials are not outstanding products.
+        local numeric = item:match("^%d+$")
+        if numeric then
+            if tonumber(numeric) ~= d.product then return false end
+        else
+            local name = G.itemName(d.product)
+            if not name or not name:lower():find(item,1,true) then return false end
+        end
+    end
+    if age == "all" then return true end
+    local hours = G.dueHours(d)
+    if age == "unknown" then return hours == nil end
+    if not hours then return false end
+    if age == "recent" then return hours < 24 end
+    if age == "day" then return hours >= 24 end
+    if age == "week" then return hours >= 168 end
+    return false
+end
+
+function G.saveDueNote(db, id, note)
+    assert(db.due[id] and readable(note) and type(note) == "string")
+    note = note:match("^%s*(.-)%s*$")
+    assert(#note <= 240 and not note:find("[%c|]"))
+    db.due[id].note = note ~= "" and note or nil
 end
 
 function G.dueReport(id,d)
@@ -263,6 +364,11 @@ function G.countOutstanding(db, who)
 end
 
 function G.initializeLedgerMetadata(db)
+    -- New preferences are character-local. Existing records, templates and
+    -- open agreements are left intact; invalid theme keys fall back to teal.
+    local themes = {teal=true,classic=true,contrast=true,wow=true,class=true}
+    if not themes[db.theme] then db.theme = "teal" end
+    db.changeSound = db.changeSound == true
     if type(db.templates) ~= "table" then db.templates = {} end
     for _, mode in ipairs({"sale","craft"}) do
         if type(db.templates[mode]) ~= "table" then db.templates[mode] = {} end

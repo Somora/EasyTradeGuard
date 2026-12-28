@@ -1,5 +1,13 @@
 # EasyTradeGuard Changelog
 
+## Unreleased - stable candidate
+
+- Optional, off-by-default partner-offer change sound, armed only by an explicit review or locked sale; plays at most once until re-reviewed.
+- Five per-character visual styles, including Classic WoW dialog art and Class colored.
+- Add bag items directly to the guided terms draft, one unit per drop; explicit clear, quantity edits and Apply terms.
+- Combine outstanding-order partner, item and age filters, and save private notes without altering agreement balances or copied trade reports.
+- Keep conservative completion, manual crafting verification and trade control unchanged.
+
 ## 0.3.0 - public beta
 
 - Save, load and delete reusable local sale/crafting terms templates. Loading only fills the review form; explicitly apply the plan.

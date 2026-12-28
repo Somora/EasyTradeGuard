@@ -21,6 +21,32 @@ In Sale terms or Craft agreement, enter valid terms, type a template name and cl
 
 Neither panel nor any button changes the Blizzard trade. Stop to inspect one-way, changed, unmatched or unknown offers. Matching totals and marked gifts still warrant review.
 
+### Appearance and optional sound
+
+Open the ledger using the minimap or `/etg`. Cycle **Style** through Dark teal,
+Classic gold, High contrast, Classic WoW and Class colored. The chosen style
+is saved per character and applies to the trade, terms and ledger panels.
+Class colored uses the player's class color when it is available; Classic
+WoW uses Blizzard's built-in dialog artwork.
+
+**Sound: off** is the default. Enable it from the ledger, then click
+**Review** (or **Lock sale**) on a readable offer. A single native warning
+sound can play when the observed partner offer subsequently changes. It
+does not repeat until you explicitly review again, and it does not play
+for your own changes, new trades, restricted/unknown snapshots, or a cached
+item link merely becoming available. Re-review after switching sound on.
+Audio is a reminder, not proof of any promise or wrongdoing.
+
+### Drop items into terms
+
+Drag a bag item onto the appropriate give/get item field in **Sale terms**
+or **Craft agreement**. Each validated drop stages one unit, regardless of
+the stack being dragged; edit the `x` quantity before applying. A different
+crafting product must be cleared with **Clear get** first. Invalid,
+non-item or restricted cursor payloads are not consumed. **Clear give**
+and **Clear get** only edit the local draft. Review the counts and select
+**Apply terms**; nothing is added to the actual trade.
+
 ## After closing
 
 Accepting or closing a trade alone leaves the outcome **uncertain**. A normal sale or gift can become `game-confirmed` only after a fully readable, unchanged offer accepted by both parties and the exact localized game completion message and matching `GetGameMessageInfo` string identifier `ERR_TRADE_COMPLETE` during or immediately after closing. Craft handovers and deliveries always require explicit verification; the game message is recorded only as supporting evidence. Missing links, changes, cancellation, or ambiguous events remain uncertain. Open **History**, search by partner, status, item ID or record number and click a row to inspect the full details. Check your inventory, money and the last observed terms.
@@ -30,7 +56,7 @@ Accepting or closing a trade alone leaves the outcome **uncertain**. A normal sa
 - **Copy report** opens a local selection for Ctrl+C; Escape closes it. Nothing is transmitted.
 - History keeps the last 100 sessions per character. Outstanding crafting agreements persist separately. New records include the handover date and age, not a promised deadline; a legacy record shows a date if still recorded, otherwise unknown. The panel quietly indicates the number of open agreements with the exact current partner, without chat messages, auto-selection or auto-trading.
 
-A confirmed crafting handover opens an agreement. Select **Outstanding** in the ledger to see what is owed, the partner and the original materials/fee. During a return trade with that partner, choose the agreement and click **Plan (partial) delivery**. Receive only the product, up to the outstanding amount, without gold or outgoing items. Check receipt and confirm the **new** trade record. Partial returns reduce the balance. Full returns close it.
+A confirmed crafting handover opens an agreement. Select **Outstanding** in the ledger to see what is owed, the partner and the original materials/fee. Combine the partner filter (partial name, `=Name-Realm` for exact name, or `#ID`), product ID/name and age filter (any, under 24 hours, at least 24 hours, at least 7 days, unknown). Product names depend on the client's readable item cache; use the ID if the name is unavailable. Select an open order to save or clear a private plain-text note of up to 240 bytes. Notes remain local to the outstanding agreement, survive reload and partial delivery, and are not included in copied reports or used in the balance/verification rules. During a return trade with that partner, choose the agreement and click **Plan (partial) delivery**. Receive only the product, up to the outstanding amount, without gold or outgoing items. Check receipt and confirm the **new** trade record. Partial returns reduce the balance. Full returns close it.
 
 ## Power-user commands
 
@@ -56,6 +82,8 @@ For live testing, use two players and low-value items in Forever.
 3. Cancel after acceptance and reopen. Verify no agreement, no stale intent and no duplicate record. Check enchant slot handling and Lua/taint errors.
 4. Use the guided Craft agreement form (including a pasted link and invalid quantity), complete a cheap handover, verify inventory and use the explicit two-step confirmation. Reload and verify the balance. Return the product in two trades, confirming each. Check the remaining amount after each step.
 5. Search and page through history, copy a report, cancel a disposable uncertain record, and clear disposable test history only with the explicit slash command. Verify normal Blizzard trading remains unaffected.
+6. Cycle all five styles and reload; check trade panel docking, terms and ledger with standard UI and ElvUI. Enable sound, review and change the partner's offer; listen once, re-review, and verify that repeated events or your own changes remain quiet.
+7. Drag a bag item into each terms field, adjust the quantity, clear a draft and add a different product; verify the actual trade never changes and the draft requires Apply. Filter outstanding orders by partial/exact partner, product ID, cached name and age. Save and clear a private note, reload, and confirm the note is omitted from exported reports and balances remain unchanged.
 
 Completion detection uses the documented `UI_INFO_MESSAGE` event from [SystemDocumentation](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SystemDocumentation.lua) and the message identifier returned by `GetGameMessageInfo`, as used in [UIErrorsFrame](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_UIErrorsFrame/Mainline/UIErrorsFrame.lua). If the runtime does not supply the exact identifier and localized global, no automatic confirmation occurs.
 

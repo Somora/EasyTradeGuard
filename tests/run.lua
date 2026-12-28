@@ -16,6 +16,10 @@ function widget:Disable() self.enabled=false end
 function widget:CreateFontString() return CreateFrame("label") end
 function widget:CreateTexture() return CreateFrame("texture") end
 function widget:SetPoint(...) self.point={...} end
+function widget:SetBackdrop(v) self.backdrop=v end
+function widget:SetBackdropColor(...) self.bg={...} end
+function widget:SetBackdropBorderColor(...) self.edge={...} end
+function widget:SetTextColor(...) self.color={...} end
 function CreateFrame(kind,name)
     local f = setmetatable({kind=kind,shown=true,enabled=true}, {__index=function(_, k)
         return widget[k] or function() end
@@ -248,7 +252,7 @@ assert(#db.history == 0 and db.due[ref].count == 3)
 who, sent, got, pay, receive = "Maker", {{10,2}}, {}, 0, 0
 start()
 buttons["Craft agreement"]:OnClick()
-local offset=#edits-7
+local offset=#edits-9
 local give,take,paid,received,template,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5],edits[offset+6]
 give:SetText("|cffffffff|Hitem:10::::::::|h[Material with spaces]|h|rx2")
 take:SetText("20x3")
@@ -275,7 +279,7 @@ local newIcon=named.EasyTradeGuardMinimapButton; newIcon:OnMouseDown(); newIcon:
 buttons["History"]:OnClick()
 search:SetText("#"..craftID.." ")
 local row
-for text,b in pairs(buttons) do if b:IsShown() and text:find("#"..craftID.."  Maker",1,true) then row=b end end
+for text,b in pairs(buttons) do if b:IsShown() and b.recordID==craftID then row=b end end
 assert(row); row:OnClick()
 assert(buttons["Confirm record"].enabled)
 buttons["Confirm record"]:OnClick()
@@ -376,3 +380,127 @@ assert(G.dueReport(1,legacy.due[1]):find("2026-01-01",1,true))
 assert(G.countOutstanding(legacy,"Maker-Realm")==1 and G.countOutstanding(legacy,"Maker-Other")==0)
 who="Someone new";start();assert(named.EasyTradeGuardTradePanel.dueNotice:GetText()=="");finish()
 print("PASS: reusable validated templates, explicit draft load/apply, persistent timestamp and age, legacy uncertainty and exact-partner notice")
+
+
+-- New opt-in audio: a single alert after review or lock, only for the
+-- partner's changed readable offer, and no alert on opening a trade.
+local played=0
+SOUNDKIT={RAID_WARNING=8959}
+function PlaySound(id,_,noDuplicates)
+    assert(id==8959 and noDuplicates==true)
+    played=played+1
+end
+db.changeSound=false
+who="Maker"; sent,got,pay,receive={{10,2}},{{20,2}},0,0
+start(); buttons["Review"]:OnClick(); got[1][2]=3; fire("TRADE_TARGET_ITEM_CHANGED")
+assert(played==0)
+G.openLedger(); buttons["Sound: off"]:OnClick()
+assert(db.changeSound==true)
+fire("TRADE_UPDATE"); assert(played==0)
+buttons["Review"]:OnClick()
+sent[1][2]=3; fire("TRADE_PLAYER_ITEM_CHANGED"); assert(played==0)
+got[1][2]=4; fire("TRADE_TARGET_ITEM_CHANGED"); assert(played==1)
+fire("TRADE_UPDATE"); fire("TRADE_ACCEPT_UPDATE",1,1); assert(played==1)
+receive=100; fire("TRADE_MONEY_CHANGED"); assert(played==1)
+buttons["Review"]:OnClick(); receive=200; fire("TRADE_MONEY_CHANGED"); assert(played==2)
+buttons["Review"]:OnClick(); receive=secret; fire("TRADE_MONEY_CHANGED")
+assert(played==2)
+receive=300; fire("TRADE_MONEY_CHANGED"); assert(played==2)
+buttons["Review"]:OnClick(); fire("TRADE_CURRENCY_CHANGED"); assert(played==2)
+finish(); start(); got[1][2]=5; fire("TRADE_TARGET_ITEM_CHANGED"); assert(played==2)
+buttons["Lock sale"]:OnClick(); got[1][2]=6; fire("TRADE_TARGET_ITEM_CHANGED"); assert(played==3)
+finish()
+G,cmd=loadAddon()
+assert(db.changeSound and buttons["Sound: on"])
+buttons["Sound: on"]:OnClick(); assert(not db.changeSound)
+local reviewed={slots={{id=10,count=1,name="mat"}},cash=0}
+local cached={slots={{id=10,count=1,name="mat",link="|Hitem:10:a|h[mat]|h",quality=1}},cash=0}
+assert(not G.reviewedChange(reviewed,cached))
+assert(not G.reviewedChange(cached,reviewed))
+assert(G.reviewedChange(cached,{slots={{id=10,count=1,name="mat",link="|Hitem:10:b|h[mat]|h",quality=1}},cash=0}))
+print("PASS: optional sound, explicit review/lock arming, one warning per review, no own-side/unknown/repeat/new-trade/cache-only alert, persistence")
+
+-- Themes cycle all approved choices, persist, recolor actual owned panels,
+-- including the classic dialog backdrop and known player's class accent.
+function UnitClass(unit) assert(unit=="player"); return "Mage","MAGE",8 end
+RAID_CLASS_COLORS={MAGE={r=.25,g=.78,b=.92}}
+local themed=named.EasyTradeGuardTradePanel
+local themedLedger=named.EasyTradeGuardLedger
+assert(db.theme=="teal")
+buttons["Style: Dark teal"]:OnClick(); assert(db.theme=="classic" and themed.bg[1]==.12)
+buttons["Style: Classic gold"]:OnClick(); assert(db.theme=="contrast" and themed.bg[1]==.015)
+buttons["Style: High contrast"]:OnClick(); assert(db.theme=="wow" and themed.backdrop.edgeSize==18)
+buttons["Style: Classic WoW"]:OnClick(); assert(db.theme=="class" and themed.backdrop.edgeSize==1 and themed.bg[3]>themed.bg[1])
+assert(themedLedger.bg[3]==themed.bg[3])
+G,cmd=loadAddon(); assert(db.theme=="class" and named.EasyTradeGuardTradePanel.bg[3]>.08)
+buttons["Style: Class colored"]:OnClick(); assert(db.theme=="teal" and named.EasyTradeGuardTradePanel.bg[1]==.075)
+print("PASS: per-character theme cycle, class color, classic artwork and reload")
+
+-- Drag payloads stage one item only and require Apply. Repeated drop
+-- aggregates a quantity; unsupported/restricted/crafting multi-product
+-- drops never change the draft or clear the cursor.
+local kind,cursorID,clears
+function GetCursorInfo() return kind,cursorID end
+function ClearCursor() clears=clears+1; kind,cursorID=nil,nil end
+clears=0
+sent,got,pay,receive={{10,2}},{},0,0
+start(); buttons["Craft agreement"]:OnClick()
+offset=#edits-9
+give,take,paid,received,template,search=edits[offset+1],edits[offset+2],edits[offset+3],edits[offset+4],edits[offset+5],edits[offset+6]
+kind,cursorID="item",10; give:OnReceiveDrag(); assert(give:GetText()=="10x1" and clears==1)
+kind,cursorID="item",10; give:OnMouseUp(); assert(give:GetText()=="10x2" and clears==2)
+kind,cursorID="spell",30; give:OnReceiveDrag(); assert(give:GetText()=="10x2" and clears==2)
+kind,cursorID=secret,30; give:OnReceiveDrag(); assert(clears==2)
+kind,cursorID="item",secret; give:OnReceiveDrag(); assert(clears==2)
+kind,cursorID="item",20; take:OnReceiveDrag(); assert(take:GetText()=="20x1" and clears==3)
+kind,cursorID="item",21; take:OnReceiveDrag(); assert(take:GetText()=="20x1" and clears==3 and cursorID==21)
+assert(not select(2,G.data()).plan)
+buttons["Clear get"]:OnClick(); assert(take:GetText()=="" and clears==3)
+take:OnReceiveDrag(); assert(take:GetText()=="21x1" and clears==4)
+buttons["Apply terms"]:OnClick()
+assert(select(2,G.data()).plan.product==21 and select(2,G.data()).plan.give.items[10]==2)
+finish()
+local dropCraft=last().id
+cmd("confirm "..dropCraft)
+assert(db.due[dropCraft].count==1 and db.due[dropCraft].product==21)
+print("PASS: bag drop to drafts, quantities, explicit clear/apply, restricted/non-item cursor and product constraint")
+
+-- Filter by exact or partial partner, product ID or cached name, and age.
+-- Deliberately unavailable name and age cannot be guessed.
+function GetItemInfo(id) if id==21 then return "Crafted belt" end end
+local fixture={who="Maker-Realm",product=21,count=1,give={items={},cash=0},createdAt=clock-2*3600}
+assert(G.matchesDue(10,fixture,"maker","belt","recent"))
+assert(G.matchesDue(10,fixture,"=maker-realm","21","all"))
+assert(not G.matchesDue(10,fixture,"=maker","21","all"))
+assert(not G.matchesDue(10,fixture,"other","21","all"))
+assert(not G.matchesDue(10,fixture,"","2","all"))
+assert(not G.matchesDue(10,fixture,"","21","day"))
+fixture.createdAt=clock-8*86400
+assert(G.matchesDue(10,fixture,"#10","","week") and not G.matchesDue(10,fixture,"#1","","all"))
+fixture.createdAt=nil
+assert(G.matchesDue(10,fixture,"","","unknown") and not G.matchesDue(10,fixture,"","","week"))
+assert(not G.matchesDue(10,{who="Other-Realm",product=99},"","belt","all"))
+G.openLedger(); buttons["Outstanding"]:OnClick()
+local itemFilter,note=edits[offset+7],edits[offset+8]
+search:SetText("=maker-realm"); itemFilter:SetText("21")
+local function visibleRecord(id)
+    for _,b in pairs(buttons) do if b:IsShown() and b.recordID==id then return b end end
+end
+assert(visibleRecord(dropCraft))
+buttons["Any age"]:OnClick(); assert(visibleRecord(dropCraft))
+buttons["< 24 hours"]:OnClick(); assert(not visibleRecord(dropCraft))
+buttons["24h or older"]:OnClick(); buttons["7d or older"]:OnClick(); buttons["Unknown age"]:OnClick()
+assert(visibleRecord(dropCraft))
+visibleRecord(dropCraft):OnClick(); note:SetText("Private test")
+assert(not db.due[dropCraft].note); buttons["Save note"]:OnClick()
+assert(db.due[dropCraft].note=="Private test" and db.due[dropCraft].count==1)
+buttons["Copy report"]:OnClick(); assert(not copy:GetText():find("Private test",1,true))
+assert(not pcall(G.saveDueNote,db,dropCraft,"|Hitem:"))
+assert(db.due[dropCraft].note=="Private test")
+G,cmd=loadAddon(); G.openLedger(); buttons["Outstanding"]:OnClick()
+offset=#edits-9
+search,itemFilter,note=edits[offset+6],edits[offset+7],edits[offset+8]
+search:SetText("#"..dropCraft); assert(visibleRecord(dropCraft))
+visibleRecord(dropCraft):OnClick(); assert(note:GetText()=="Private test")
+buttons["Clear note"]:OnClick(); assert(not db.due[dropCraft].note and db.due[dropCraft].count==1)
+print("PASS: independent outstanding-order filters, legacy unknown age, local notes save/reload/clear with no obligation or report modification")
