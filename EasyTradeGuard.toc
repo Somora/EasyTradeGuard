@@ -2,8 +2,8 @@
 ## Title: EasyTradeGuard
 ## Author: Geoffrey Vanlommel (Somora)
 ## X-License: GPL-3.0-only
-## Version: 0.3.0
-## Notes: Beta local trade review and crafting records
+## Version: 1.0.0
+## Notes: Local trade review and crafting records
 ## SavedVariablesPerCharacter: EasyTradeGuardDB
 Model.lua
 Panel.lua

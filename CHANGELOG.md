@@ -1,6 +1,6 @@
 # EasyTradeGuard Changelog
 
-## Unreleased - stable candidate
+## 1.0.0 - stable
 
 - Compact default settings screen and ordinary trade review; Advanced opens the local ledger and agreement forms on demand. Existing records remain intact, and View due gives direct access to an exact partner's outstanding orders.
 - Optional, off-by-default partner-offer change sound, armed only by an explicit review or locked sale; plays at most once until re-reviewed.

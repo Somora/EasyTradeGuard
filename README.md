@@ -1,10 +1,10 @@
-# EasyTradeGuard 0.3.0 · public beta
+# EasyTradeGuard 1.0.0
 
 A local English checklist for World of Warcraft: Forever (Interface 16001). It helps you review player trades before clicking Trade. It cannot verify another player's intent, guarantee delivery, or detect fraud.
 
 ## Install
 
-Extract the beta ZIP into `Interface/AddOns/` so the folder is `Interface/AddOns/EasyTradeGuard` with EasyTradeGuard.toc and the three Lua files directly inside. Enable it at character selection and log in. No libraries or price data required.
+Extract the release ZIP into `Interface/AddOns/` so the folder is `Interface/AddOns/EasyTradeGuard` with EasyTradeGuard.toc and the three Lua files directly inside. Enable it at character selection and log in. No libraries or price data required.
 
 ## Review a trade
 
@@ -93,4 +93,4 @@ Forever references used for API behavior include [TradeFrame](https://github.com
 
 ## Author and license
 
-Copyright © 2026 Geoffrey Vanlommel (Somora). EasyTradeGuard is free software distributed under the [GNU General Public License version 3 only](LICENSE) (GPL-3.0-only), without warranty. See the [beta release notes](CHANGELOG.md).
+Copyright © 2026 Geoffrey Vanlommel (Somora). EasyTradeGuard is free software distributed under the [GNU General Public License version 3 only](LICENSE) (GPL-3.0-only), without warranty. See the [release notes](CHANGELOG.md).
